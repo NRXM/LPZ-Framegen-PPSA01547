@@ -428,19 +428,49 @@ static void apply_cam(pid_t pid) {
 }
 #endif
 #endif
-/* (fork) The 3rd-buffer routine calls four imports of the game by the address of their stub and replaces one call. All five must be what
+/* (fork) The 3rd-buffer routine calls imports of the game by the address of their stub and replaces one call. All must be what
  * the table says before the game is touched: each stub jumps through the slot that belongs to it, and the call goes to the register stub. */
 static const char *g_wait = "?";   /* (fork) why try_patch last said "not loaded yet": without it a game that never gets ready was silent */
 static int reg_check(pid_t pid) {   /* 1 = right, 0 = not loaded yet (try again), -1 = something else is there */
   static const struct { uint32_t rva; const char *name; } S[4] = {{GB_STUB_REG2, "RegisterBuffers2"}, {GB_STUB_ALLOC, "AllocateDirectMemory"}, {GB_STUB_DMSIZE, "GetDirectMemorySize"}, {GB_STUB_MAP, "MapDirectMemory"}};
   uint8_t c[6];
-  for (int i = 0; i < 4; i++) { if (kernel_proc_copyout(pid, BASE + S[i].rva, c, 6) || !(c[0] | c[1])) { g_wait = S[i].name; return 0; }
+  for (int i = 0; i < (GB_IMPORTS_BY_NAME ? 1 : 4); i++) { if (kernel_proc_copyout(pid, BASE + S[i].rva, c, 6) || !(c[0] | c[1])) { g_wait = S[i].name; return 0; }
     if (gb_stub_ok(S[i].rva, c)) continue;
     fprintf(g_log, "importacao %s: %#x nao confere (%02x%02x%02x%02x%02x%02x): nada aplicado\n", S[i].name, S[i].rva, c[0], c[1], c[2], c[3], c[4], c[5]); return -1; }
   if (kernel_proc_copyout(pid, CAVE_HOOK, c, 5) || !(c[0] | c[1])) { g_wait = "register call"; return 0; }
   if (memcmp(c, CAVE_ORIG, 5)) {
     fprintf(g_log, "chamada do registro diferente em %#x: %02x%02x%02x%02x%02x: nada aplicado\n", GB_REG_HOOK, c[0], c[1], c[2], c[3], c[4]); return -1; }
   return 1; }
+#define CAVE_HOLD 4u   /* record state: routine in place, memory functions not known yet */
+#if GB_IMPORTS_BY_NAME
+/* Writes the real addresses of the memory functions into the routine, then lets it work. 1 = done, 0 = not possible yet, <0 = error */
+static int imports_by_name(pid_t pid) {
+  static const struct { uint32_t rva; const char *name; } S[3] = {{GB_STUB_ALLOC, "sceKernelAllocateDirectMemory"}, {GB_STUB_DMSIZE, "sceKernelGetDirectMemorySize"}, {GB_STUB_MAP, "sceKernelMapDirectMemory"}};
+  static uint8_t code[sizeof CAVE_CODE]; uint32_t h = 0; uint64_t fn[3];
+  if (game_leaving(pid) || kernel_dynlib_handle(pid, "libkernel.sprx", &h)) return 0;
+  for (int i = 0; i < 3; i++) if (!(fn[i] = (uint64_t)kernel_dynlib_dlsym(pid, h, S[i].name))) return 0;
+  memcpy(code, CAVE_CODE, sizeof code);
+  for (int i = 0; i < 3; i++) { const uint64_t old = BASE + S[i].rva; int n = 0;
+    for (size_t k = 0; k + 8 <= sizeof code; k++) if (!memcmp(code + k, &old, 8)) { memcpy(code + k, &fn[i], 8); n++; k += 7; }
+    fprintf(g_log, "funcao %s = %#lx (%d no codigo)\n", S[i].name, (unsigned long)fn[i], n); if (n != 1) return -1; }
+  uint32_t st = 0, go = 0; int frozen = !kill(pid, SIGSTOP), rc = -2;
+  if (!kernel_proc_copyout(pid, CAVE_STATE, &st, 4) && st == CAVE_HOLD && !eh_write(pid, g_cave_va, code, sizeof code) && !kernel_proc_copyin(pid, &go, CAVE_STATE, 4)) rc = 1;
+  if (frozen) kill(pid, SIGCONT);
+  return rc;
+}
+#endif
+/* Follows the game until the 3rd buffer is there (and 30 s more), so the log tells at which step a crash happened */
+static void watch_start(pid_t pid) {
+  uint32_t last[10], g[10]; int first = 1; long t0 = ms_now(), done = 0;
+  while (ms_now() - t0 < 180000 && (!done || ms_now() - done < 30000)) {
+    if (game_leaving(pid) || find_game() != pid) { fprintf(g_log, "observacao: o jogo fechou %ld ms depois do boot3; ultimo estado=%u\n", ms_now() - t0, first ? 99u : last[0]); return; }
+    if (lpz_power_ok() && !kernel_proc_copyout(pid, CAVE_STATE, g, sizeof g) && (first || memcmp(g, last, sizeof g))) {
+      fprintf(g_log, "observacao: +%ld ms estado=%u indice=%u rc_alloc=%#x rc_map=%#x buffers=%u opcoes=%u\n", ms_now() - t0, g[0], g[1], g[6], g[7], g[8], g[9]);
+      memcpy(last, g, sizeof g); first = 0; if (g[0] == 2 && !done) done = ms_now(); }
+    usleep(20000);
+  }
+  fprintf(g_log, "observacao: fim, o jogo segue aberto; estado=%u\n", first ? 99u : last[0]);
+}
 /* com o processo congelado: 1 = aplicado, 0 = ainda nao carregado (tentar de novo), <0 = desistir */
 static int try_patch(pid_t pid) {
   uint8_t cur[10]; uint64_t created = 0;
@@ -492,6 +522,9 @@ static int try_patch(pid_t pid) {
   if (memcmp(h, CAVE_ORIG, 5)) { fprintf(g_log, "chamada do registro diferente: %02x%02x%02x%02x%02x\n", h[0], h[1], h[2], h[3], h[4]); return -5; }
   static const uint8_t zero[0x68];   /* (0037) ate +0x5f: entrada da 2a saida guardada pela rotina; (0039) +0x60 tipo da memoria */
   kernel_proc_copyin(pid, zero, CAVE_STATE, sizeof zero);
+#if GB_IMPORTS_BY_NAME   /* the routine only passes the call on until imports_by_name() is done */
+  { uint32_t hold = CAVE_HOLD; if (kernel_proc_copyin(pid, &hold, CAVE_STATE, 4)) return -6; }
+#endif
   /* (0036) bit 0: 3o buffer tambem em HDR. Sempre ligado: a opcao saiu do menu, mas um hdr_mode=0 gravado por versao antiga
    * deixava o LPZ de fora em HDR sem o jogador conseguir mudar (fw 12.40, menu nunca abria) */
   uint32_t opts = 1u;
@@ -762,12 +795,18 @@ int main(void) {
     apply_fix_group(pid, &g_res_fix, 1, "resolucao interna (TAA2U)"); }
     }
     if (frozen) kill(pid, SIGCONT); }
-  fclose(g_log);
+#if GB_IMPORTS_BY_NAME
+  if (r == 1) { int k = 0; long t0 = ms_now(); while (!(k = imports_by_name(pid)) && ms_now() - t0 < 20000 && find_game() == pid) usleep(2000);
+    fprintf(g_log, "funcoes de memoria pelo nome: %d em %ld ms\n", k, ms_now() - t0);
+    if (k != 1 && !game_leaving(pid)) { fclose(g_log); notify_fail("LPZ: 60 FPS couldn't start (memory functions not found). The game runs at 30 FPS"); return 1; } }
+#endif
+  if (r != 1) fclose(g_log);
   if (r == 1 && g_saida == 1080) notify("LPZ: game detected, 1080p output. 60 FPS turns on by itself after loading");
   else if (r == 1 && g_saida == 1440) notify(g_nativo ? "LPZ: game detected, native 1440p. 60 FPS turns on by itself after loading"
                                                  : "LPZ: game detected, 1440p output. 60 FPS turns on by itself after loading");
   else if (r == 1) notify("LPZ: game detected. 60 FPS turns on by itself after loading - just play");   /* (0042) */
   else if (r == -2) notify_fail("LPZ: game reopened too fast for 60 FPS. Close it, wait 2 s, open again");   /* (0059) */
   else if (r != 0 && r != -8 && r != -9) notify_fail("LPZ: 60 FPS couldn't start. Restart the game to try again");   /* -8/-9 ja avisaram; 0 = o jogo fechou */
+  if (r == 1) { watch_start(pid); fclose(g_log); }
   return r == 1 ? 0 : 1;
 }

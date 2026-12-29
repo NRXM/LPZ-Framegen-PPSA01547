@@ -339,6 +339,7 @@ int main(void) {
                       : find_game() != pid || game_leaving(pid) ? "o jogo fechou antes de registrar os buffers de tela"
                       : g[0] == 0 ? "a rotina do 3o buffer nao rodou (o boot3 nao pegou a abertura: veja as linhas do boot3 acima)"
                       : g[0] == 1 ? "a rotina rodou mas o buffer nao foi criado (veja rc_alloc/rc_map)"
+                      : g[0] == 4 ? "o jogo registrou os buffers antes de as funcoes de memoria serem achadas (veja o boot3)"
                       : g[0] > 3 ? "outra ferramenta escreveu na memoria do LPZ (mod menu ou patch)"
                       : "10 min sem o 3o buffer";
       snprintf(line, sizeof line, "ciclo %d: frame gen NAO iniciada: %s", ciclo, why); logf2(line);

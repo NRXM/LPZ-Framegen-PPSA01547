@@ -409,7 +409,7 @@ On Linux: `PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk source/build_linux.sh 1003` 
 - **`source/boot3/mkcave3.py`** generates the third-buffer routine for both versions. For 01.002.001 the result is byte-identical to upstream's.
 - **`source/tools/port_blobs.py`** moves the 01.002.001 addresses inside the prebuilt in-game routines (`blob`, `sub`, `sub0`, `taa`: 307 places). It stops if the number of places is not the expected one or if any instruction changes. One of them is not a plain address: the game camera is read relative to the state area.
 - **Placement:** the main routine goes to the zeroed end of the last code page (0x92C9300) instead of the read-only segment. `sub` goes to the `.eh_frame` cave.
-- **Extra checks at game start:** the four system calls used by the third-buffer routine and the call it replaces are verified before anything is written. Their addresses were derived, not published, so a mistake there should end in "60 FPS couldn't start" instead of a crash.
+- **Imports by name:** 01.003.001 imports one function more than 01.002.001, so `boot3` looks up the three memory functions of the third-buffer routine by name in the running game. Until then the routine only passes the game's call on. The call it replaces is verified before anything is written.
 
 Checked on a PC (`source/tools/test`): the re-addressed routines behave the same as the originals in an emulator, on the part of the code that random input reaches (about a quarter of `blob`); `boot3` runs against a simulated game memory (applies everything, and refuses a wrong version, a wrong import or a used memory area without writing). Not checked: anything that needs the real game.
 

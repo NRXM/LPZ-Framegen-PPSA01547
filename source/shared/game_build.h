@@ -66,9 +66,13 @@ static inline int gb_app_ok(const void *info, unsigned long len) {
 #define GB_REG_HOOK      0x8492e85u        /* [D] call sceVideoOutRegisterBuffers2, main output */
 #define GB_REG_ORIG      {0xe8, 0x46, 0x4a, 0xa3, 0x00}
 #define GB_STUB_REG2     0x8ec78d0u        /* [D] import stubs: jmp [rip+slot] */
-#define GB_STUB_ALLOC    0x8ec69e0u        /* [D] sceKernelAllocateDirectMemory */
-#define GB_STUB_DMSIZE   0x8ec69f0u        /* [D] sceKernelGetDirectMemorySize */
-#define GB_STUB_MAP      0x8ec6a00u        /* [D] sceKernelMapDirectMemory */
+/* This version imports one function more than 01.002.001, somewhere before the pad function (import 235, it was 234), so the place of the
+ * three memory functions is not known. The values are only placeholders in the 3rd-buffer routine: boot3 looks the functions up by name
+ * in the running game and writes their addresses there. */
+#define GB_IMPORTS_BY_NAME 1
+#define GB_STUB_ALLOC    0x8ec69e0u        /* placeholder: sceKernelAllocateDirectMemory */
+#define GB_STUB_DMSIZE   0x8ec69f0u        /* placeholder: sceKernelGetDirectMemorySize */
+#define GB_STUB_MAP      0x8ec6a00u        /* placeholder: sceKernelMapDirectMemory */
 #define GB_STUB_PAD      0x8ec7380u        /* [V] stub of the slot GB_GOT_PAD: 16 bytes per stub, 8 per slot */
 #define GB_RES_FN        0x61f98e0u        /* [B][V] TAA2U::Update */
 #define GB_MB_RVA0       0x3f53ac2u        /* [B] motion blur */
@@ -117,6 +121,7 @@ static inline int gb_app_ok(const void *info, unsigned long len) {
 #define GB_REG_HOOK      0x851e0d5u
 #define GB_REG_ORIG      {0xe8, 0x06, 0x98, 0xa4, 0x00}
 #define GB_STUB_REG2     0x8f678e0u
+#define GB_IMPORTS_BY_NAME 0
 #define GB_STUB_ALLOC    0x8f669f0u
 #define GB_STUB_DMSIZE   0x8f66a00u
 #define GB_STUB_MAP      0x8f66a10u
