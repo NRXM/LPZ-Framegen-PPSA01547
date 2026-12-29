@@ -5,9 +5,9 @@ name: Build
 on:
   push:
     branches: [main]
-    paths: ['source/**', '.github/workflows/build.yml']
+    paths: ['source/**', 'install/**', 'payloads.json', '.github/workflows/build.yml']
   pull_request:
-    paths: ['source/**', '.github/workflows/build.yml']
+    paths: ['source/**', 'install/**', 'payloads.json', '.github/workflows/build.yml']
   workflow_dispatch:
     inputs:
       tag:
@@ -49,6 +49,14 @@ jobs:
           (cd dist && sha256sum -- *.elf | tee SHA256SUMS)
       - name: Generated files match the committed ones
         run: git diff --exit-code -- source
+      - name: payloads.json matches the committed ELFs
+        run: python3 source/tools/make_catalog.py --check
+      - name: Test the automatic update and the coexistence with Leonida Enhanced Edition
+        run: |
+          python3 source/tools/test/check_pm_update.py
+          python3 source/tools/test/check_leonida.py
+          clang-18 -D_GNU_SOURCE -w -DLPZ_GAME=1003 -o "$RUNNER_TEMP/sm" source/tools/test/state_move_host.c
+          "$RUNNER_TEMP/sm"
       - name: Test boot3 against a simulated game memory
         working-directory: source/tools/test
         run: |

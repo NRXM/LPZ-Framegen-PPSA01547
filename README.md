@@ -12,7 +12,7 @@ Frame generation injected into a PS5 game on a jailbroken **base PS5**: the game
 
 LPZ Framegen v2.0 by [Lilpez](https://github.com/Lilpez/LPZ-Framegen) ported from PPSA38500 01.002.001 to **PPSA01547 01.003.001**. This is not an official LPZ release: please report problems with it here, not upstream.
 
-> **Tested on one console so far:** PPSA01547 01.003.001 on a PS5 Fat, firmware 9.00, SDR, with the Lossless generator (2.0.0-1003.5, a short session). XRS, MihawkGen, HDR, other firmwares and `lpz_framegen_1002.elf` have not been tested. Try it with a save you can lose.
+> **Tested on one console so far:** PPSA01547 01.003.001 on a PS5 Fat, firmware 9.00, SDR, with the Lossless generator (2.0.0-1003.5, a short session). XRS, MihawkGen, HDR, other firmwares and `lpz_framegen_1002.elf` have not been tested. Running next to Leonida Enhanced Edition and the automatic update are new in 2.0.0-1003.6 and so far only checked on a PC. Try it with a save you can lose.
 
 | File in `install/payload/` | For |
 | --- | --- |
@@ -25,6 +25,32 @@ Load only one of them. The version matters, not the title ID: the wrong file cha
 
 - *Vignette* off, *Field of view*, and native 1440p / 1080p output (always 4K; the PS5 scales it down). The rows are grey in the menu.
 - The fix for the error when closing the game is left out on purpose: that version already has it.
+
+### Automatic updates
+
+LPZ can update itself through [PS5 Payload Manager](https://github.com/itsPLK/ps5-payload-manager) **0.6.5 or newer**. It has to be installed from this source, not as an uploaded file:
+
+1. In Payload Manager, open **Settings** and turn on **Multiple Payload Sources**.
+2. Open **Manage Sources**, choose **Add Source** and enter
+   `https://raw.githubusercontent.com/NRXM/LPZ-Framegen-PPSA01547/main/payloads.json`
+3. Get **LPZ Framegen** from the new source. For game 01.002.001 take **LPZ Framegen (game 01.002.001)** instead. Install only one of them.
+4. In the autoload list, remove the LPZ you uploaded before and add the new one, **after** kstuff and elfldr. Restart the PS5.
+
+From then on LPZ asks Payload Manager for a new version shortly after it is loaded and every 6 hours, only while the game is closed. If there is one, Payload Manager downloads it and checks its SHA-256, a notification tells you, and LPZ restarts with it. Your settings are kept.
+
+- **Only a notice, no automatic install:** set `auto_update=0` in `/data/lpz/config.txt`. You can then update in Payload Manager yourself. `network=0` also turns the check off.
+- Payload Manager's **Payload API** has to be on (it is by default).
+- `http://<PS5 IP>:7979/log` says what happened in the lines that begin with "auto update".
+- Don't use upstream's source for this game version: its file is for 01.002.001.
+
+### Together with Leonida Enhanced Edition
+
+LPZ is made to run next to [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition) (checked against the places and memory that version 3.3.0 uses). Load both before you start the game; the order does not matter.
+
+- **Frame rate and 120 Hz are LPZ's job.** Frame generation needs the game's own 30 FPS, so LPZ reserves the frame rate at game start and Leonida then leaves it alone. If LPZ reports that Leonida was faster, set **Frame Rate** to 30 in Leonida's menu and start the game again.
+- **Leave Leonida's resolution at its default.** Set it in LPZ's menu.
+- **Motion blur and dark edges:** set each in one of the two only. The first one to change it wins.
+- If it does not work, send `http://<PS5 IP>:7979/log` and Leonida's own log, `/data/leonida-ee/payload.log`.
 
 Everything below is upstream's text and describes 01.002.001.
 
@@ -147,7 +173,7 @@ Bug fixes and polish for v1.2.1. Just replace the elf. **Your `lossless.pack` ke
 
 - *Built-in weather fix* can be turned off, to use VI-Patch's weather fix instead (idea by danidomi).
 - `network=0` in `/data/lpz/config.txt` turns off the browser menu and reports (idea by danidomi).
-- **PS5 Payload Manager:** add `https://raw.githubusercontent.com/Lilpez/LPZ-Framegen/main/payloads.json` as a source to update LPZ from the console.
+- **PS5 Payload Manager:** add `https://raw.githubusercontent.com/Lilpez/LPZ-Framegen/main/payloads.json` as a source to update LPZ from the console. (Upstream's file, for 01.002.001. This fork has [its own source](#automatic-updates).)
 
 **Lossless builder**
 
@@ -201,12 +227,12 @@ Fixes for what you reported on v1.2. Just replace the elf: LPZ cleans up old set
 
 LPZ Framegen is a single file: `lpz_framegen.elf` (download it from [this fork's releases](https://github.com/NRXM/LPZ-Framegen-PPSA01547/releases); for game 01.002.001 take `lpz_framegen_1002.elf`).
 
-1. **Add it to PS5 Payload Manager** as a local payload and enable it for autoload. Put it **after** kstuff and elfldr in the autoload order.
+1. **Add it to PS5 Payload Manager** and enable it for autoload: from [this fork's source](#automatic-updates) (updates itself), or as a local payload. Put it **after** kstuff and elfldr in the autoload order.
 2. **Restart the console** (or load it once by hand), **then start the game.** Always start the game *after* LPZ Framegen is loaded.
 
 When frame generation starts you will see *"60 FPS on. Menu: hold L1+R1+Right (or L3+R3+Right), or open http://<PS5 IP>:7979"*.
 
-**Updating?** Just replace the elf. Your settings are kept; values that break the game (65/67% resolution, leftover test files) are fixed automatically.
+**Updating?** With this fork's source it [happens by itself](#automatic-updates). Otherwise replace the elf and restart the PS5. Your settings are kept; values that break the game (65/67% resolution, leftover test files) are fixed automatically.
 
 ### What LPZ changes in the game
 
@@ -289,7 +315,7 @@ Nothing to set up: if HDR is on in the PS5 settings, LPZ just works in HDR (10-b
 ## Known issues
 
 - **The menu does not open** for some players (remapped controller buttons, some firmwares). Try **L3 + R3 + Right**, or use the browser menu at `http://<PS5 IP>:7979`.
-- **Other game patches:** since v1.3.2 LPZ works together with VI-Patch and the translation patches. Patches that change resolution, FPS or motion blur can still conflict: turn those options off in the other patch (VI-Patch keeps its settings in `/data/vi-patch/vipatch.txt`, even when it is not running). If a VI-Patch option needs the same memory, LPZ stays off and tells you which option to turn off.
+- **Other game patches:** for Leonida Enhanced Edition see [above](#together-with-leonida-enhanced-edition). Since v1.3.2 LPZ works together with VI-Patch and the translation patches. Patches that change resolution, FPS or motion blur can still conflict: turn those options off in the other patch (VI-Patch keeps its settings in `/data/vi-patch/vipatch.txt`, even when it is not running). If a VI-Patch option needs the same memory, LPZ stays off and tells you which option to turn off.
 - **Heavy scenes** (busy streets, some races) can still stutter. The game already uses almost all of the GPU there, and frame generation adds to it. Stay on **Recommended (55%)**: 60% (Quality) stutters more in these places. The *Game load* tab helps.
 - **The first start takes longer.** LPZ has to learn where the game keeps its images, so 60 FPS can take a minute or more to begin. Keep playing with the LPZ menu closed; the next starts are faster. The same happens the first time you use HDR or another resolution.
 - **Button prompts in the world** (the button plus its text on a door or a fridge) still move at 30 FPS, so they can look like they shake while the camera turns.
@@ -302,7 +328,7 @@ Nothing to set up: if HDR is on in the PS5 settings, LPZ just works in HDR (10-b
 ## Reporting a problem
 
 - Send the file `/data/lpz/logs/LPZ_report.txt` (no personal data) together with **your ID**, shown in **menu > Share > Your ID**.
-- On GitHub: fill a [test report](https://github.com/Lilpez/LPZ-Framegen/issues/new?template=test-report.yml).
+- On GitHub: fill a [test report](https://github.com/NRXM/LPZ-Framegen-PPSA01547/issues/new?template=test-report.yml).
 
 Settings are saved in `/data/lpz/config.txt`. Logs are in `/data/lpz/*.txt`.
 
@@ -408,16 +434,18 @@ On Linux: `PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk source/build_linux.sh 1003` 
 - **`source/shared/game_build.h`** holds every address that depends on the game version, with its source. `-DLPZ_GAME=1003|1002` picks the table.
 - **`source/boot3/mkcave3.py`** generates the third-buffer routine for both versions. For 01.002.001 the result is byte-identical to upstream's.
 - **`source/tools/port_blobs.py`** moves the 01.002.001 addresses inside the prebuilt in-game routines (`blob`, `sub`, `sub0`, `taa`: 307 places). It stops if the number of places is not the expected one or if any instruction changes. One of them is not a plain address: the game camera is read relative to the state area.
-- **Placement:** the main routine goes to the zeroed end of the last code page (0x92C9300) instead of the read-only segment. `sub` goes to the `.eh_frame` cave.
+- **Placement:** the main routine goes to two unused gaps in the game's code (0x92CABC0 and 0x92C9380), its data to a page of its own that the third-buffer routine maps into the game (0xEC80000), and `sub` to the `.eh_frame` cave. None of this overlaps with Leonida Enhanced Edition; `source/tools/test/check_leonida.py` checks it.
+- **Frame rate next to Leonida:** `source/shared/leonida.h` explains how LPZ reserves it without changing what the game does.
+- **Automatic update:** `source/auto/pm_update.h` uses Payload Manager's [Payload API](https://github.com/itsPLK/ps5-payload-manager/blob/main/PAYLOAD_API.md). `source/tools/make_catalog.py` writes `payloads.json` from the ELFs in `install/payload/`: run it after every new build that you commit.
 - **Imports by name:** 01.003.001 imports one function more than 01.002.001, so `boot3` looks up the three memory functions of the third-buffer routine by name in the running game. Until then the routine only passes the game's call on. The call it replaces is verified before anything is written.
 
 Checked on a PC (`source/tools/test`): the re-addressed routines behave the same as the originals in an emulator, on the part of the code that random input reaches (about a quarter of `blob`); `boot3` runs against a simulated game memory (applies everything, and refuses a wrong version, a wrong import or a used memory area without writing). On a console: see the note at the top. To report a problem, open `http://<PS5 IP>:7979/log` and copy the text.
 
-Known conflicts: mods that use the memory at 0xEAE1DC0-0xEAE2FFF or 0x92C9300-0x92CABEB. LPZ refuses to start when it finds that memory in use.
+Known conflicts: mods that use the memory at 0x92C9380-0x92CB700 or 0xEC80000-0xEC83FFF. LPZ refuses to start when it finds that memory in use.
 
 ## Credits and license
 
-**01.003.001 port:** **Booskazed** ([upstream issue #127](https://github.com/Lilpez/LPZ-Framegen/issues/127)) for the address table and the three traps of the port; **ViceTuner** (GPL-3.0) for the 01.003.001 build profile.
+**01.003.001 port:** **Booskazed** ([upstream issue #127](https://github.com/Lilpez/LPZ-Framegen/issues/127)) for the address table and the three traps of the port; **ViceTuner** (GPL-3.0) for the 01.003.001 build profile; **[lowbit](https://github.com/lowbit/leonida-enhanced-edition)** (Leonida Enhanced Edition, GPL-3.0) for documenting every place it uses; **[itsPLK](https://github.com/itsPLK/ps5-payload-manager)** for the Payload API behind the automatic update.
 
 
 - **MihawkGen** neural frame generation, by **Mihawk**: [github.com/mihawk-99/PS5_MihawkGen](https://github.com/mihawk-99/PS5_MihawkGen) (GPL-3.0-or-later; see `third_party/MihawkGen-LICENSE.md`).

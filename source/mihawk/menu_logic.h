@@ -93,6 +93,7 @@ static int g_refl = 1, g_refl_boot = 1, g_rtsh = 1, g_rtsh_boot = 1;   /* (RC21f
 static int g_cfg21, g_bvh_seen, g_lod_seen, g_refl_seen, g_rtsh_seen, g_mig21; static void cfg21_migrate(void); static void settings_save(void);   /* (RC21f) menu_big.h */
 static int g_vig_boot = 1;   /* value in effect when the game started (boot3 applies it at start) */
 static int g_hdr_guard = 1, g_no_vig = 1, g_weather = 1, g_weather_boot = 1, g_network = 1; /* g_weather: built-in weather fix; g_network: 0 = no web page and no report */
+static int g_auto_update = 1; /* config only: 0 = the launcher does not install new versions (auto/pm_update.h) */
 static int g_hdr_guard_dummy_0004;
 static int g_hdr_now = 0;                   /* the game is in HDR this session (set by the injector) */
 /* In HDR the game provides the same vectors/depth as in SDR (2304x1296). The file
@@ -148,6 +149,7 @@ static void settings_load(void) {
       if (cfg_int(l, "hdr_guard", &v)) g_hdr_guard = v != 0;
       if (cfg_int(l, "no_vignette", &v)) g_no_vig = v != 0;
       if (cfg_int(l, "network", &v)) g_network = v != 0;   /* idea from danidomi */
+      if (cfg_int(l, "auto_update", &v)) g_auto_update = v != 0;
       if (cfg_int(l, "weather_fix", &v)) g_weather = v != 0;   /* 0 = built-in weather fix off (danidomi) */
       if (cfg_int(l, "gfx_leve", &v)) g_set.gfx = v == 0;   /* gfx: 1 = game defaults, 0 = lighter shadows/volumetrics */
       if (cfg_int(l, "vg_etapa", &v)) g_vg_stage = v;
@@ -193,6 +195,7 @@ static void settings_save(void) {
     fprintf(c, "frame_gen=%d\npreset_v3=%d\nguard_fx=%d\nmblur_xrs=%d\nmodo=%s\nres_pct=%d\ngfx_leve=%d\nnitidez=%d\nfila_max=%d\nfps_na_tela=%d\natalho_menu=%d\natalho_fg=%d\nfluxo=%d\nlista_ib=%d\nvg_etapa=%d\nhdr_mode=%d\nhdr_guard=%d\nno_vignette=%d\nweather_fix=%d\nnetwork=%d\n",
             g_set.fg, g_set.preset, g_set.fx, g_set.blur, MODO_CFG[g_modo_saved], RES_VAL[g_set.res], !g_set.gfx, g_set.sharp, g_set.fila, g_set.fps, g_set.c_menu, g_set.c_fg, g_fluxo_saved, g_ib, g_vg_stage, g_hdr_opt, g_hdr_guard, g_no_vig, g_weather, g_network);
     /* the file is rewritten in full, so the 1440p keys are written back as they were */
+    fprintf(c, "auto_update=%d\n", g_auto_update);
     fprintf(c, "res_dyn=%d\n", g_res_dyn);   /* (RC9) */
     fprintf(c, "saida=%d\n", g_saida);   /* -1 Auto, 0 4K, 1440, 1080 */
     if (g_nativo >= 0) fprintf(c, "nativo=%d\n", g_nativo);
