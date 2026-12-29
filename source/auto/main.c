@@ -36,6 +36,7 @@ static pid_t find_game(void) {
 }
 /* (fork) the game is only recognised by its title ID: while waiting, write every other running eboot.bin to the log once, so a game that
  * starts under an ID LPZ does not know (or whose ID cannot be read) no longer goes unnoticed */
+static void logf2(const char *msg);
 static void log_other_titles(void) {
   static char seen[16][24]; static int n;
   int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0}; size_t sz = 0;
