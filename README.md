@@ -12,7 +12,7 @@ Frame generation injected into a PS5 game on a jailbroken **base PS5**: the game
 
 LPZ Framegen v2.0 by [Lilpez](https://github.com/Lilpez/LPZ-Framegen) ported from PPSA38500 01.002.001 to **PPSA01547 01.003.001**. This is not an official LPZ release: please report problems with it here, not upstream.
 
-> **Not yet run on a console.** The addresses come from people who run this game version (see [credits](#credits-and-license)), and the port was checked on a PC only: see [Porting notes](#porting-notes-01003001). Try it with a save you can lose.
+> **Tested on one console so far:** PPSA01547 01.003.001 on a base PS5, firmware 9.00, SDR, with the Lossless generator (2.0.0-1003.5, a short session). XRS, MihawkGen, HDR, other firmwares and `lpz_framegen_1002.elf` have not been tested. Try it with a save you can lose.
 
 | File in `install/payload/` | For |
 | --- | --- |
@@ -411,7 +411,7 @@ On Linux: `PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk source/build_linux.sh 1003` 
 - **Placement:** the main routine goes to the zeroed end of the last code page (0x92C9300) instead of the read-only segment. `sub` goes to the `.eh_frame` cave.
 - **Imports by name:** 01.003.001 imports one function more than 01.002.001, so `boot3` looks up the three memory functions of the third-buffer routine by name in the running game. Until then the routine only passes the game's call on. The call it replaces is verified before anything is written.
 
-Checked on a PC (`source/tools/test`): the re-addressed routines behave the same as the originals in an emulator, on the part of the code that random input reaches (about a quarter of `blob`); `boot3` runs against a simulated game memory (applies everything, and refuses a wrong version, a wrong import or a used memory area without writing). Not checked: anything that needs the real game.
+Checked on a PC (`source/tools/test`): the re-addressed routines behave the same as the originals in an emulator, on the part of the code that random input reaches (about a quarter of `blob`); `boot3` runs against a simulated game memory (applies everything, and refuses a wrong version, a wrong import or a used memory area without writing). On a console: see the note at the top. To report a problem, open `http://<PS5 IP>:7979/log` and copy the text.
 
 Known conflicts: mods that use the memory at 0xEAE1DC0-0xEAE2FFF or 0x92C9300-0x92CABEB. LPZ refuses to start when it finds that memory in use.
 

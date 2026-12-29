@@ -1,6 +1,6 @@
 LPZ Framegen v2.0 by [Lilpez](https://github.com/Lilpez/LPZ-Framegen), ported to **PPSA01547** and game version **01.003.001**. Unofficial: please don't report problems with it upstream.
 
-> **Not yet tested on a console.** It was only checked on a PC (emulated routines, simulated game memory). Use a save you can lose and no other mods.
+> **Tested on one console so far:** PPSA01547 01.003.001, base PS5, firmware 9.00, SDR, Lossless generator, a short session. XRS, MihawkGen, HDR, other firmwares and `lpz_framegen_1002.elf` have not been tested. Use a save you can lose and no other mods.
 
 ### Which file
 
@@ -17,7 +17,7 @@ To replace a version that is already loaded, restart the PS5 first.
 
 1. Load kstuff and elfldr, then the ELF (for example with PS5 Payload Manager).
 2. Start the game afterwards. "60 FPS on" appears when it works.
-3. If it doesn't, keep the message and `/data/lpz/LPZ_LOG.txt`.
+3. If it doesn't, open `http://<PS5 IP>:7979/log` and copy the text.
 
 ### Not available on 01.003.001
 

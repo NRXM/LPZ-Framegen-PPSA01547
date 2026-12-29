@@ -11,11 +11,11 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag, e.g. v2.0-ppsa01547.1 (empty = build only)'
+        description: 'Release tag, e.g. v2.0-ppsa01547.2 (empty = build only)'
         type: string
         default: ''
       prerelease:
-        description: 'Mark as pre-release (not tested on a console yet)'
+        description: 'Mark as pre-release (little tested)'
         type: boolean
         default: true
 
