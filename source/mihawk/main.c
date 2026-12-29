@@ -233,7 +233,7 @@ static pid_t find_game(void) {
   void *buf = malloc(sz); if (!buf || sysctl(mib, 4, buf, &sz, NULL, 0)) return -1;
   for (char *p = buf; p < (char *)buf + sz;) { struct kinfo_proc *ki = (struct kinfo_proc *)p; p += ki->ki_structsize;
     app_info_t ai; memset(&ai, 0, sizeof ai);
-    if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && !strcmp(ki->ki_comm, "eboot.bin") && gb_title_ok(ai.title_id)) { found = ki->ki_pid; break; } }
+    if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && !strcmp(ki->ki_comm, "eboot.bin") && gb_app_ok(&ai, sizeof ai)) { found = ki->ki_pid; break; } }
   free(buf); return found;
 }
 static intptr_t sym(pid_t pid, const char *lib, const char *name) {

@@ -60,7 +60,7 @@ static pid_t find_game(void) {
   for (char *p = buf; p < (char *)buf + sz;) { struct kinfo_proc *ki = (struct kinfo_proc *)p; if (ki->ki_structsize <= 0) break; p += ki->ki_structsize;
     if (strcmp(ki->ki_comm, "eboot.bin")) continue;
     app_info_t ai; memset(&ai, 0, sizeof ai);
-    if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && gb_title_ok(ai.title_id)) { found = ki->ki_pid; break; } }
+    if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && gb_app_ok(&ai, sizeof ai)) { found = ki->ki_pid; break; } }
   free(buf); return found;
 }
 static int read_weather_fix(void) {   /* (0004, danidomi) "weather_fix=0" no config deixa o clima para outro patch */

@@ -21,9 +21,14 @@
 #endif
 
 /* Same game, one executable per version: the title only changes with the region / edition. */
-static inline int gb_title_ok(const char *title_id) {
-  static const char *const T[] = {"PPSA01547", "PPSA38500", "PPSA29660"};
-  for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++) if (strstr(title_id, T[i])) return 1;
+/* info = what sceKernelGetAppInfo filled in. The ID is not where the app_info_t of this code says: on a console (fw 9.00) title_id held only
+ * "01547", "PPSA" is in the 4 bytes before it. So the digits are looked for in the whole structure (upstream compared "38500" only), and a
+ * PS4 title with the same digits is left out. */
+static inline int gb_app_ok(const void *info, unsigned long len) {
+  static const char T[][6] = {"01547", "38500", "29660"};
+  const char *b = (const char *)info;
+  for (unsigned long i = 0; i + 5 <= len; i++) for (unsigned k = 0; k < sizeof T / sizeof T[0]; k++)
+    if (!memcmp(b + i, T[k], 5) && !(i >= 4 && !memcmp(b + i - 4, "CUSA", 4))) return 1;
   return 0;
 }
 

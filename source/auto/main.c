@@ -31,7 +31,7 @@ static pid_t find_game(void) {
   void *buf = malloc(sz); if (!buf || sysctl(mib, 4, buf, &sz, NULL, 0)) return -1;
   for (char *p = buf; p < (char *)buf + sz;) { struct kinfo_proc *ki = (struct kinfo_proc *)p; p += ki->ki_structsize;
     app_info_t ai; memset(&ai, 0, sizeof ai);
-    if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && !strcmp(ki->ki_comm, "eboot.bin") && gb_title_ok(ai.title_id)) { found = ki->ki_pid; break; } }
+    if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && !strcmp(ki->ki_comm, "eboot.bin") && gb_app_ok(&ai, sizeof ai)) { found = ki->ki_pid; break; } }
   free(buf); return found;
 }
 /* (fork) the game is only recognised by its title ID: while waiting, write every other running eboot.bin to the log once, so a game that
@@ -45,8 +45,8 @@ static void log_other_titles(void) {
   if (!sysctl(mib, 4, buf, &sz, NULL, 0)) for (char *p = buf; p < buf + sz && n < 16;) { struct kinfo_proc *ki = (struct kinfo_proc *)p; if (ki->ki_structsize <= 0) break; p += ki->ki_structsize;
     if (strcmp(ki->ki_comm, "eboot.bin")) continue;
     app_info_t ai; memset(&ai, 0, sizeof ai); int rc = sceKernelGetAppInfo(ki->ki_pid, &ai);
-    if (!rc && gb_title_ok(ai.title_id)) continue;
-    char t[24]; if (rc) snprintf(t, sizeof t, "rc=%#x", (unsigned)rc); else snprintf(t, sizeof t, "%.10s", ai.title_id);
+    if (!rc && gb_app_ok(&ai, sizeof ai)) continue;
+    char t[24]; if (rc) snprintf(t, sizeof t, "rc=%#x", (unsigned)rc); else snprintf(t, sizeof t, "%.4s%.10s", (const char *)&ai.app_type, ai.title_id);   /* "PPSA" + digits, see gb_app_ok */
     int old = 0; for (int i = 0; i < n; i++) old |= !strcmp(seen[i], t); if (old) continue;
     strcpy(seen[n++], t); char l[128]; snprintf(l, sizeof l, "outro eboot.bin aberto (nao e o jogo do LPZ): pid=%d titulo=%s", ki->ki_pid, t); logf2(l);
     if (rc) snprintf(l, sizeof l, "LPZ: a game started, but its title ID can't be read (%s)", t); else snprintf(l, sizeof l, "LPZ: %s started. It is not a game LPZ supports", t);

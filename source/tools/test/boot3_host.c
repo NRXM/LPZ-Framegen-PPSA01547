@@ -10,7 +10,10 @@
 #define KERN_PROC 0
 #define KERN_PROC_PROC 0
 #define KERN_PROC_PID 0
-static int sysctl(int*m,int n,void*o,size_t*s,void*a,size_t b){ return 0; }
+#include <sys/user.h>
+static int g_proc;   /* 1 = one eboot.bin runs, pid 5 */
+static int sysctl(int*m,int n,void*o,size_t*s,void*a,size_t b){ if(!g_proc||m[3]) return 0;
+  struct kinfo_proc k; memset(&k,0,sizeof k); k.ki_structsize=sizeof k; k.ki_pid=5; strcpy(k.ki_comm,"eboot.bin"); if(o) memcpy(o,&k,sizeof k); *s=sizeof k; return 0; }
 static int sysctlbyname(const char*n,void*o,size_t*s,void*a,size_t b){ return -1; }
 unsigned kernel_get_fw_version(void){ return 0x13600000; }
 #define main boot3_main
@@ -26,7 +29,8 @@ int kernel_get_vmem_protection(pid_t p,intptr_t a,size_t n){ return 7; } int ker
 intptr_t kernel_get_proc(pid_t p){ return 0x1000; }
 int kernel_copyout(intptr_t a,void*b,size_t n){ if(n==8){ *(uint64_t*)b=0x2000; return 0; } struct eh_obj o; memset(&o,0,sizeof o); o.mapbase=0x400000; o.mapsize=0xe800000; o.eh_frame=EHF; o.eh_frame_size=0x100000; memcpy(b,&o,n); return 0; }
 int kernel_dynlib_handle(pid_t p,const char*s,uint32_t*h){ return -1; } intptr_t kernel_dynlib_dlsym(pid_t p,uint32_t h,const char*s){ return 0; }
-int sceKernelGetAppInfo(pid_t p, app_info_t*i){ return -1; } int sceRegMgrGetInt(uint32_t k,int*v){ return -1; }
+/* as seen on a console (fw 9.00): the ID starts 4 bytes before the member title_id, which only holds the digits */
+static const char *g_title; int sceKernelGetAppInfo(pid_t p, app_info_t*i){ if(!g_title) return -1; memset(i,0,sizeof *i); memcpy(i->title_id-4,g_title,strlen(g_title)+1); return 0; } int sceRegMgrGetInt(uint32_t k,int*v){ return -1; }
 int sceNotificationSend(int a,bool b,const char*c){ return 0; }
 #define W(rva,p,n) memcpy(M+BASE+(rva),p,n)
 static void grp(const struct fix_site*s,int n){ for(int i=0;i<n;i++) W(s[i].rva,s[i].orig,s[i].len); }
@@ -36,7 +40,9 @@ static void fresh(void){ memset(M,0,0xf000000); nw=0; uint8_t orig[5]=GB_REG_ORI
   grp(WEATHER_FIX,7); grp(MB_FIX,2); grp(GFX_FIX,3); grp(DARK_EDGES_FIX,5); grp(REFL_FIX,1); grp(BVH_FIX,1); grp(SOFTSH_FIX,1); grp(RTSH_FIX,2); grp(&g_lod_fix,1); grp(PRO_FIX,1);
   uint8_t r[18]={0xc4,0xe2,0x79,0x18,5,0,0,0,0,0xc5,0xf8,0x13,0x87,0x90,0,0,0,0xc3}; int32_t d=0x9900000-(GB_RES_FN+9); memcpy(r+5,&d,4); float f=2.f/3; W(GB_RES_FN,r,18); W(0x9900000,&f,4); }
 #define CK(x) do{ int k_=!!(x); printf("%s %s\n",k_?"ok  ":"FAIL",#x); fail+=!k_;}while(0)
-int main(void){ int fail=0; g_log=stdout; M=mmap(0,0xf000000,3,MAP_PRIVATE|MAP_ANONYMOUS,-1,0); vi_cfg_load();
+int main(void){ int fail=0; g_log=stdout;
+  g_proc=1; g_title="PPSA01547"; CK(find_game()==5); g_title="PPSA38500"; CK(find_game()==5); g_title="PPSA29660"; CK(find_game()==5); g_title="PPSA01548"; CK(find_game()<0); g_title="CUSA01547"; CK(find_game()<0); g_proc=0; g_title=0;
+  M=mmap(0,0xf000000,3,MAP_PRIVATE|MAP_ANONYMOUS,-1,0); vi_cfg_load();
   fresh(); CK(try_patch(5)==1); CK(M[CAVE_HOOK]==0xe8); int32_t r; memcpy(&r,M+CAVE_HOOK+1,4); CK(CAVE_HOOK+5+r==(int64_t)g_cave_va); CK(!memcmp(M+g_cave_va,CAVE_CODE,sizeof CAVE_CODE));
   apply_fix_group(5,WEATHER_FIX,7,"w"); apply_fix_group(5,MB_FIX,2,"mb"); apply_fix_group(5,GFX_FIX,3,"g"); res_learn(5); build_res_fix(60); apply_fix_group(5,&g_res_fix,1,"res"); CK(M[BASE+GB_RES_FN]==0xb8); gfx_extra_apply(5);
   CK(M[BASE+BVH_FIX[0].rva]==0x31);

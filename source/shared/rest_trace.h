@@ -23,7 +23,7 @@ static void rt_procs(char *out, size_t n, int *game_stat) {
   for (char *p = b; p < b + sz;) { struct kinfo_proc *k = (struct kinfo_proc *)p; if (k->ki_structsize <= 0) break; p += k->ki_structsize;
     if (!strcmp(k->ki_comm, "eboot.bin")) {
       app_info_t ai; memset(&ai, 0, sizeof ai);
-      if (!sceKernelGetAppInfo(k->ki_pid, &ai) && gb_title_ok(ai.title_id)) { *game_stat = k->ki_stat; g_rt_gpid = k->ki_pid; continue; } }
+      if (!sceKernelGetAppInfo(k->ki_pid, &ai) && gb_app_ok(&ai, sizeof ai)) { *game_stat = k->ki_stat; g_rt_gpid = k->ki_pid; continue; } }
     /* payloads: filhos do elfldr/init que nao sao do sistema */
     int pl = strstr(k->ki_comm, ".elf") || !strcmp(k->ki_comm, "payload.elf");
     if (!pl || !strncmp(k->ki_comm, "Sce", 3) || strstr(k->ki_comm, "orbis_") || strstr(k->ki_comm, "AgcCompositor") ||
