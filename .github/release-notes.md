@@ -1,6 +1,6 @@
 LPZ Framegen v2.0 by [Lilpez](https://github.com/Lilpez/LPZ-Framegen), ported to **PPSA01547** and game version **01.003.001**. Unofficial: please don't report problems with it upstream.
 
-> **Tested on one console so far:** PPSA01547 01.003.001, base PS5, firmware 9.00, SDR, Lossless generator, a short session. XRS, MihawkGen, HDR, other firmwares and `lpz_framegen_1002.elf` have not been tested. Use a save you can lose and no other mods.
+> **Tested on one console so far:** PPSA01547 01.003.001, PS5 Fat, firmware 9.00, SDR, Lossless generator, a short session. XRS, MihawkGen, HDR, other firmwares and `lpz_framegen_1002.elf` have not been tested. Use a save you can lose and no other mods.
 
 ### Which file
 

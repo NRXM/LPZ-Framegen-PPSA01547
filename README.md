@@ -12,7 +12,7 @@ Frame generation injected into a PS5 game on a jailbroken **base PS5**: the game
 
 LPZ Framegen v2.0 by [Lilpez](https://github.com/Lilpez/LPZ-Framegen) ported from PPSA38500 01.002.001 to **PPSA01547 01.003.001**. This is not an official LPZ release: please report problems with it here, not upstream.
 
-> **Tested on one console so far:** PPSA01547 01.003.001 on a base PS5, firmware 9.00, SDR, with the Lossless generator (2.0.0-1003.5, a short session). XRS, MihawkGen, HDR, other firmwares and `lpz_framegen_1002.elf` have not been tested. Try it with a save you can lose.
+> **Tested on one console so far:** PPSA01547 01.003.001 on a PS5 Fat, firmware 9.00, SDR, with the Lossless generator (2.0.0-1003.5, a short session). XRS, MihawkGen, HDR, other firmwares and `lpz_framegen_1002.elf` have not been tested. Try it with a save you can lose.
 
 | File in `install/payload/` | For |
 | --- | --- |
