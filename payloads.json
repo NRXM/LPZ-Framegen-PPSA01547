@@ -6,7 +6,7 @@
       "name": "LPZ Framegen",
       "description": "Frame generation for GTA VI 01.003.001 (PPSA01547, PPSA38500) on a jailbroken base PS5: 30 -> 60 FPS",
       "filename": "lpz_framegen.elf",
-      "version": "2.0.0-1003",
+      "version": "2.0.0-1003.2",
       "url": "https://github.com/NRXM/LPZ-Framegen-PPSA01547/raw/main/install/payload/lpz_framegen.elf"
     }
   ]
