@@ -22,7 +22,7 @@
 
 /* Same game, one executable per version: the title only changes with the region / edition. */
 static inline int gb_title_ok(const char *title_id) {
-  static const char *const T[] = {"PPSA01547", "PPSA38500"};
+  static const char *const T[] = {"PPSA01547", "PPSA38500", "PPSA29660"};
   for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++) if (strstr(title_id, T[i])) return 1;
   return 0;
 }

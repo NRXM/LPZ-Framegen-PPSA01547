@@ -6,12 +6,14 @@ LPZ Framegen v2.0 by [Lilpez](https://github.com/Lilpez/LPZ-Framegen), ported to
 
 | File | Game version | Title IDs |
 | --- | --- | --- |
-| `lpz_framegen.elf` | **01.003.001** | PPSA01547, PPSA38500 |
-| `lpz_framegen_1002.elf` | **01.002.001** | PPSA01547, PPSA38500 |
+| `lpz_framegen.elf` | **01.003.001** | PPSA01547, PPSA38500, PPSA29660 |
+| `lpz_framegen_1002.elf` | **01.002.001** | PPSA01547, PPSA38500, PPSA29660 |
 
 Load only one of them. See the version on the PS5 under Options > Information. Base PS5 only, no PS5 Pro.
 
 ### Install
+
+To replace a version that is already loaded, restart the PS5 first.
 
 1. Load kstuff and elfldr, then the ELF (for example with PS5 Payload Manager).
 2. Start the game afterwards. "60 FPS on" appears when it works.

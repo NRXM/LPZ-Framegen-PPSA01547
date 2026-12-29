@@ -16,8 +16,8 @@ LPZ Framegen v2.0 by [Lilpez](https://github.com/Lilpez/LPZ-Framegen) ported fro
 
 | File in `install/payload/` | For |
 | --- | --- |
-| `lpz_framegen.elf` | game **01.003.001**, PPSA01547 and PPSA38500 |
-| `lpz_framegen_1002.elf` | game **01.002.001**, PPSA01547 and PPSA38500. Same addresses as upstream; only the title check is new |
+| `lpz_framegen.elf` | game **01.003.001**, PPSA01547, PPSA38500 and PPSA29660 |
+| `lpz_framegen_1002.elf` | game **01.002.001**, PPSA01547, PPSA38500 and PPSA29660. Same addresses as upstream; only the title check is new |
 
 Load only one of them. The version matters, not the title ID: the wrong file changes nothing in the game and says so.
 

@@ -44,7 +44,8 @@ int main(void){ int fail=0; g_log=stdout; M=mmap(0,0xf000000,3,MAP_PRIVATE|MAP_A
   for(int i=0;i<5;i++){ const struct fix_site*s=&DARK_EDGES_FIX[i]; int32_t o,p; memcpy(&o,s->orig+4,4); memcpy(&p,s->patch+4,4); printf("dark %d reads %#x -> %#x\n",i,s->rva+s->len+o,s->rva+s->len+p); }
   fresh(); M[BASE+GB_STUB_MAP+2]^=1; nw=0; CK(try_patch(5)==-5 && nw==0);
   fresh(); M[CAVE_HOOK+2]^=1; nw=0; CK(try_patch(5)==-5 && nw==0);
-  fresh(); memset(M+BASE+GB_STUB_ALLOC,0,6); nw=0; CK(try_patch(5)==0 && nw==0);
+  fresh(); memset(M+BASE+GB_STUB_ALLOC,0,6); nw=0; CK(try_patch(5)==0 && nw==0 && !strcmp(g_wait,"AllocateDirectMemory"));
+  fresh(); memset(M+BASE+GB_HEAP_IMM,0,10); nw=0; CK(try_patch(5)==0 && nw==0 && !strcmp(g_wait,"game code empty"));
   fresh(); M[BASE+GB_HEAP_IMM]=1; nw=0; CK(try_patch(5)==-9 && nw==0);
   fresh(); M[CAVE_STATE+8]=1; nw=0; CK(try_patch(5)==-8 && nw==0);
   fresh(); { uint8_t z=0; W(0x9900000,&z,1); } memset(g_res_fix.orig+5,0,4); res_learn(5); apply_fix_group(5,&g_res_fix,1,"res-wrong-constant"); CK(M[BASE+GB_RES_FN]==0xc4);

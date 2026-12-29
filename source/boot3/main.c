@@ -430,32 +430,33 @@ static void apply_cam(pid_t pid) {
 #endif
 /* (fork) The 3rd-buffer routine calls four imports of the game by the address of their stub and replaces one call. All five must be what
  * the table says before the game is touched: each stub jumps through the slot that belongs to it, and the call goes to the register stub. */
+static const char *g_wait = "?";   /* (fork) why try_patch last said "not loaded yet": without it a game that never gets ready was silent */
 static int reg_check(pid_t pid) {   /* 1 = right, 0 = not loaded yet (try again), -1 = something else is there */
   static const struct { uint32_t rva; const char *name; } S[4] = {{GB_STUB_REG2, "RegisterBuffers2"}, {GB_STUB_ALLOC, "AllocateDirectMemory"}, {GB_STUB_DMSIZE, "GetDirectMemorySize"}, {GB_STUB_MAP, "MapDirectMemory"}};
   uint8_t c[6];
-  for (int i = 0; i < 4; i++) { if (kernel_proc_copyout(pid, BASE + S[i].rva, c, 6) || !(c[0] | c[1])) return 0;
+  for (int i = 0; i < 4; i++) { if (kernel_proc_copyout(pid, BASE + S[i].rva, c, 6) || !(c[0] | c[1])) { g_wait = S[i].name; return 0; }
     if (gb_stub_ok(S[i].rva, c)) continue;
     fprintf(g_log, "importacao %s: %#x nao confere (%02x%02x%02x%02x%02x%02x): nada aplicado\n", S[i].name, S[i].rva, c[0], c[1], c[2], c[3], c[4], c[5]); return -1; }
-  if (kernel_proc_copyout(pid, CAVE_HOOK, c, 5) || !(c[0] | c[1])) return 0;
+  if (kernel_proc_copyout(pid, CAVE_HOOK, c, 5) || !(c[0] | c[1])) { g_wait = "register call"; return 0; }
   if (memcmp(c, CAVE_ORIG, 5)) {
     fprintf(g_log, "chamada do registro diferente em %#x: %02x%02x%02x%02x%02x: nada aplicado\n", GB_REG_HOOK, c[0], c[1], c[2], c[3], c[4]); return -1; }
   return 1; }
 /* com o processo congelado: 1 = aplicado, 0 = ainda nao carregado (tentar de novo), <0 = desistir */
 static int try_patch(pid_t pid) {
   uint8_t cur[10]; uint64_t created = 0;
-  if (kernel_proc_copyout(pid, HEAP_IMM, cur, sizeof cur)) return 0;      /* eboot ainda nao mapeado */
-  if (cur[0] == 0 && cur[5] == 0) return 0;
+  if (kernel_proc_copyout(pid, HEAP_IMM, cur, sizeof cur)) { g_wait = "game code not readable"; return 0; }      /* eboot ainda nao mapeado */
+  if (cur[0] == 0 && cur[5] == 0) { g_wait = "game code empty"; return 0; }
   if (memcmp(cur, STOCK, 10)) {
     fprintf(g_log, "bytes do heap diferentes: "); for (int i = 0; i < 10; i++) fprintf(g_log, "%02x", cur[i]);
     fprintf(g_log, "\n(este LPZ e para o jogo " GB_NAME ")\n");
     notify_fail("LPZ: 60 FPS off - this LPZ build needs game version " GB_NAME " (or another mod changed the game)"); return -9;
   }
-  if (kernel_proc_copyout(pid, HEAP_CREATED, &created, 8)) return 0;
+  if (kernel_proc_copyout(pid, HEAP_CREATED, &created, 8)) { g_wait = "heap state not readable"; return 0; }
   if (created) { fprintf(g_log, "tarde demais: heap ja criado (%lu paginas)\n", created); return -2; }
   /* memoria para a frame gen: tirada do POOL PRINCIPAL do jogo (streaming, 6236 MB), como o
    * unlocker faz no base_highres; o heap de render fica no tamanho original (resolucao maior). */
   { uint8_t rec[0x80]; int used = 0;   /* (v1.2.1) o registro do 3o buffer tem que estar livre: outro patch do jogo usando a area? nao mexe em nada */
-    if (kernel_proc_copyout(pid, CAVE_STATE, rec, sizeof rec)) return 0;
+    if (kernel_proc_copyout(pid, CAVE_STATE, rec, sizeof rec)) { g_wait = "LPZ state area not readable"; return 0; }
     for (size_t i = 0; i < sizeof rec; i++) used |= rec[i];
     if (used) { fprintf(g_log, "registro do 3o buffer (%#llx) em uso por outro patch: nada aplicado\n", (unsigned long long)CAVE_STATE);
       notify_fail("LPZ: 60 FPS off - another mod uses the memory LPZ needs. The game runs at 30 FPS"); return -8; } }
@@ -464,7 +465,7 @@ static int try_patch(pid_t pid) {
       { char m[160]; snprintf(m, sizeof m, "LPZ: 60 FPS off - turn off the VI-Patch option \"%s\" to use LPZ", vc); notify_fail(m); } return -9; } }
   { static int eh_fails;   /* (0040) o boot3 pega o jogo no 1o milissegundo: o modulo pode ainda nao estar todo na lista */
     uint64_t ehb = eh_cave_base(pid, eh_fails ? NULL : g_log);   /* (0038) fora das cavernas de .text/bss do VI-Patch */
-    if ((!ehb || eh_make_exec(pid, ehb, 1, NULL)) && ++eh_fails < 1500) return 0;   /* (0040) tenta de novo */
+    if ((!ehb || eh_make_exec(pid, ehb, 1, NULL)) && ++eh_fails < 1500) { g_wait = "eh_frame area not ready"; return 0; }   /* (0040) tenta de novo */
     if (eh_fails) fprintf(g_log, "eh-cave: %d tentativa(s) ate a area ficar pronta\n", eh_fails);
     if (!ehb || eh_make_exec(pid, ehb, 1, g_log)) { if (game_leaving(pid)) return 0;   /* (RC25) closing: no warning, the caller waits for the next one */
       fprintf(g_log, "area de codigo no .eh_frame indisponivel: nada aplicado\n");
@@ -691,6 +692,14 @@ int main(void) {
     usleep(1000);
   }
   fprintf(g_log, "resultado=%d tentativas=%d\n", r, tries);
+  if (r == 0 && game_leaving(pid)) fprintf(g_log, "o jogo (pid=%d) fechou antes de ficar pronto (%s)\n", pid, g_wait);
+  if (r == 0 && !game_leaving(pid)) {   /* (fork) found but never ready: say so now, not after the launcher's 10 minutes */
+    static const uint32_t A[] = {0, GB_HEAP_IMM, GB_REG_HOOK, GB_STUB_REG2, GB_STUB_ALLOC, GB_STUB_DMSIZE, GB_STUB_MAP, GB_FLIP_HOOK, GB_RES_FN};
+    fprintf(g_log, "o jogo foi achado mas nao ficou pronto: %s\n", g_wait);
+    for (size_t i = 0; i < sizeof A / sizeof A[0]; i++) { uint8_t b[16] = {0}; int rc = kernel_proc_copyout(pid, BASE + A[i], b, sizeof b);
+      fprintf(g_log, "  rva %#x rc=%d:", A[i], rc); for (int k = 0; k < 16; k++) fprintf(g_log, " %02x", b[k]); fprintf(g_log, "\n"); }
+    char m[160]; snprintf(m, sizeof m, "LPZ: game found, but 60 FPS couldn't start (%s). Please send /data/lpz/LPZ_LOG.txt", g_wait); notify_fail(m);
+  }
   if (r != 0 && !game_leaving(pid)) { int frozen = !kill(pid, SIGSTOP);         /* correcoes do jogo (do desbloqueador) */
     if (pro && r == 1) apply_fix_group(pid, PRO_FIX, 1, "PS5 Pro: TAA2U no lugar do PSSR");   /* (RC22) */
 #if GB_HAS_CLOSE_FIX

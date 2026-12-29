@@ -34,6 +34,22 @@ static pid_t find_game(void) {
     if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && !strcmp(ki->ki_comm, "eboot.bin") && gb_title_ok(ai.title_id)) { found = ki->ki_pid; break; } }
   free(buf); return found;
 }
+/* (fork) the game is only recognised by its title ID: while waiting, write every other running eboot.bin to the log once, so a game that
+ * starts under an ID LPZ does not know (or whose ID cannot be read) no longer goes unnoticed */
+static void log_other_titles(void) {
+  static char seen[16][24]; static int n;
+  int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0}; size_t sz = 0;
+  if (n >= 16 || sysctl(mib, 4, NULL, &sz, NULL, 0)) return;
+  sz += 16 * 1024; char *buf = malloc(sz); if (!buf) return;
+  if (!sysctl(mib, 4, buf, &sz, NULL, 0)) for (char *p = buf; p < buf + sz && n < 16;) { struct kinfo_proc *ki = (struct kinfo_proc *)p; if (ki->ki_structsize <= 0) break; p += ki->ki_structsize;
+    if (strcmp(ki->ki_comm, "eboot.bin")) continue;
+    app_info_t ai; memset(&ai, 0, sizeof ai); int rc = sceKernelGetAppInfo(ki->ki_pid, &ai);
+    if (!rc && gb_title_ok(ai.title_id)) continue;
+    char t[24]; if (rc) snprintf(t, sizeof t, "rc=%#x", (unsigned)rc); else snprintf(t, sizeof t, "%.10s", ai.title_id);
+    int old = 0; for (int i = 0; i < n; i++) old |= !strcmp(seen[i], t); if (old) continue;
+    strcpy(seen[n++], t); char l[128]; snprintf(l, sizeof l, "outro eboot.bin aberto (nao e o jogo do LPZ): pid=%d titulo=%s", ki->ki_pid, t); logf2(l); }
+  free(buf);
+}
 static intptr_t sym(pid_t pid, const char *lib, const char *name) {
   uint32_t h = 0; if (kernel_dynlib_handle(pid, lib, &h)) return 0; return kernel_dynlib_dlsym(pid, h, name);
 }
@@ -248,7 +264,8 @@ int main(void) {
     /* (RC21d) passou de 3 MB: corta no proprio arquivo (comeco + ultimo 1 MB); a sessao anterior nunca e empurrada para fora */
     lpz_log_trim();
     /* 1. sem jogo: dispara o boot3 (ele espera o jogo para sempre) */
-    if (ciclo == 1) while (find_game() > 0) idle(2);   /* (se ligou com o jogo aberto, espera ele fechar) */
+    if (ciclo == 1) { if (find_game() > 0) { logf2("o jogo ja estava aberto quando o LPZ foi carregado: esperando ele fechar"); notify("LPZ: the game is already open. Close it and start it again"); }
+      while (find_game() > 0) idle(2); }   /* (se ligou com o jogo aberto, espera ele fechar) */
     else {   /* (0035) o jogo acabou de fechar: o sistema ainda esta desmontando ele. Nada de payload novo nem notificacao
               * nesse meio. (0058) 3 s seguidos sem o jogo bastam (eram 10: quem reabria rapido ficava sem LPZ, o boot3 ja
               * achava o jogo aberto); e se o jogo reabrir nesse meio (outro pid), o boot3 vai na hora pegar a abertura */
@@ -272,7 +289,7 @@ int main(void) {
     /* (correcao 0003) o boot3 desiste depois de 10 min sem o jogo (ele vigia a cada 1 ms); sem ele ninguem prepara o jogo:
      * dispara de novo, logo depois de ele sair (601 s), ate o jogo abrir */
     { time_t t0 = time(NULL);
-      for (;;) { pid = find_game(); if (pid > 0) break; idle(1);
+      for (;;) { pid = find_game(); if (pid > 0) break; if (lpz_power_ok()) log_other_titles(); idle(1);
         if (self_changed()) {   /* (49) build nova instalada com o boot3 ja esperando: pede para ele sair (ate 3 s) e relanca */
           { struct stat s1, s2; if (stat(SELF_ELF, &s1)) continue; sleep(3);   /* (51e) ainda sendo copiada pelo FTP: espera ficar parada antes de mandar o boot3 sair */
             if (stat(SELF_ELF, &s2) || s1.st_size != s2.st_size || s1.st_mtime != s2.st_mtime) continue; }
