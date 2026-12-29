@@ -111,7 +111,7 @@ for p, L in ED.items():
     if nl == '\r\n': s = s.replace('\r\n', '\n')
     for n, old, new in L:
         c = s.count(old)
-        if c != n: print('CONTAGEM', p, repr(old[:70]), c, 'esperado', n); ok = 0; bad = 1; continue
+        if c != n: print('COUNT', p, repr(old[:70]), c, 'expected', n); ok = 0; bad = 1; continue
         s = s.replace(old, new)
     if ok: open(p, 'w', encoding='utf-8', newline='').write(s.replace('\n', nl)); print('ok', p, len(L))
 sys.exit(bad)

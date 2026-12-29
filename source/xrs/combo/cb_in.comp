@@ -1,18 +1,18 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "rg_common.glsl"
-// LPZ 2.x COMBO "Lossless na tela, XRS onde melhor" - ENTRADAS DA MASCARA em Q = 960x540 (1/4 do 4K), 1 pixel por invocacao.
-// Roda no meio (modo 10) DEPOIS do generate do Lossless (que escreveu L no quadro gerado do XRS, ref -4) e ANTES do gdec.
-// Mesmas entradas da especificacao (fg_viagem/fluxo/combo_spec.py, combo_spec.entradas):
-//   N, N1  = ponto (4x, 4y) dos reais (igual a captura cor_n/cor_n1, reccol passo 4)
-//   L      = caixa 4x4 do gerado do Lossless (= cv2 INTER_AREA, arredondado para 8 bits)
-//   V      = vetor do jogo no texel floor(q * R / Q), em px de Q (x 960 / EW) - igual ao rg_mov
-//   C      = vetor so da camera (a camera do rg_cam, mesma conta do rg_mov); sem camera (f <= 0): C = V
-//   Z      = profundidade no mesmo texel; hud = max(alfa, cor) da camada do HUD em (4x, 4y) > 8/255 (captura modo 3)
+// LPZ 2.x COMBO "Lossless on screen, XRS where better" - INPUTS OF THE MASK in Q = 960x540 (1/4 of 4K), 1 pixel per invocation.
+// Runs in the middle (mode 10) AFTER Lossless's generate (which wrote L into XRS's generated frame, ref -4) and BEFORE gdec.
+// Same inputs as the specification (fg_viagem/fluxo/combo_spec.py, combo_spec.entradas):
+//   N, N1  = point (4x, 4y) of the real frames (same as the capture cor_n/cor_n1, reccol step 4)
+//   L      = 4x4 box of Lossless's generated frame (= cv2 INTER_AREA, rounded to 8 bits)
+//   V      = game vector in the texel floor(q * R / Q), in px of Q (x 960 / EW) - same as rg_mov
+//   C      = camera-only vector (the camera of rg_cam, same math as rg_mov); without a camera (f <= 0): C = V
+//   Z      = depth in the same texel; hud = max(alpha, color) of the HUD layer at (4x, 4y) > 8/255 (capture mode 3)
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 0) uniform texture2D prevt;   // -1 (N)
 layout(binding = 1) uniform texture2D curt;    // -2 (N+1)
-layout(binding = 2) uniform texture2D gent;    // -4 (L, o gerado do Lossless)
+layout(binding = 2) uniform texture2D gent;    // -4 (L, Lossless's generated frame)
 layout(binding = 3) uniform texture2D mvt;     // -20
 layout(binding = 4) uniform texture2D dpt;     // -21
 layout(binding = 5) uniform texture2D uit;     // -22
@@ -27,7 +27,7 @@ layout(binding = 13, r8) uniform writeonly image2D oH;
 void main() {
 	ivec2 q = ivec2(gl_GlobalInvocationID.xy); if (q.x >= QW || q.y >= QH) return;
 	ivec2 p4 = q * 4;
-#ifndef LT_NN   // (TEST86-LITE) no XRS Lite o lt_cn ja deixou N/N1 no Q (mesmo texel (4x, 4y), mesma gravacao rgba8): nao regrava
+#ifndef LT_NN   // (TEST86-LITE) in XRS Lite lt_cn already left N/N1 in Q (same texel (4x, 4y), same rgba8 write): not written again
 	imageStore(oN, q, vec4(texelFetch(prevt, p4, 0).rgb, 1.0));
 	imageStore(oN1, q, vec4(texelFetch(curt, p4, 0).rgb, 1.0));
 #endif

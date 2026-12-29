@@ -1,22 +1,22 @@
 #version 450
 #extension GL_EXT_samplerless_texture_functions : require
-// LPZ 2.x (TEST81) CAPTURA DA BANCADA - ultimo passe da lista do meio do XRS (so no pipe sem combo).
-// Com EXT[107] bit 2 ligado, grava K ciclos SEGUIDOS (EXT[108] = K, 1..3; EXT[109] = ciclos ja gravados, o ultimo grupo de cada
-// ciclo soma 1) num recorte do quadro, tudo LINEAR em buffers (sem tiling): o slot s vai na regiao s (espaco morto do pipe):
-//   +0      cabecalho (64 uint): 'LPZB', versao 1, slot, x0, y0, w, h (4K), nx0, ny0, nw, nh (resolucao do jogo), tamanho da
-//           textura de vetores (gw | gh << 16), tamanho da profundidade, offsets de cada bloco (bytes)
-//   +0x100  EXT inteiro do XRS (1024 uint: tamanho do jogo, camera/minimapa, chaves...)
-//   +0x2000 N, N+1, G (quadro gerado mostrado entre eles), HUD do jogo: w*h RGBA8 cada (byte 0 = R; HUD com o alfa no A)
-//   depois  vetores do jogo do N+1: nw*nh, 2 half (x, y) por pixel = RG16F cru; profundidade do N+1: nw*nh float32 cru
-// Recorte (pouca memoria livre: ~6 MiB por ciclo): 512x512 no 4K, centro em EXT[111] (x | y << 16); vetores/profundidade na
-// resolucao do jogo cobrindo o mesmo recorte (512 * RW / 3840, multiplo de 16).
+// LPZ 2.x (TEST81) BENCH CAPTURE - last pass of the XRS middle list (only in the pipe without the combo).
+// With EXT[107] bit 2 on, writes K cycles IN A ROW (EXT[108] = K, 1..3; EXT[109] = cycles already written, the last group of each
+// cycle adds 1) of a crop of the frame, all LINEAR in buffers (no tiling): slot s goes to region s (dead space of the pipe):
+//   +0      header (64 uint): 'LPZB', version 1, slot, x0, y0, w, h (4K), nx0, ny0, nw, nh (game resolution), size of the
+//           vector texture (gw | gh << 16), size of the depth, offsets of each block (bytes)
+//   +0x100  whole EXT of XRS (1024 uint: game size, camera/minimap, keys...)
+//   +0x2000 N, N+1, G (generated frame shown between them), game HUD: w*h RGBA8 each (byte 0 = R; HUD with alpha in A)
+//   then    game vectors of N+1: nw*nh, 2 half (x, y) per pixel = raw RG16F; depth of N+1: nw*nh raw float32
+// Crop (little free memory: ~6 MiB per cycle): 512x512 in 4K, center in EXT[111] (x | y << 16); vectors/depth in the
+// game resolution covering the same crop (512 * RW / 3840, multiple of 16).
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(binding = 0) uniform texture2D prevt;   // N
 layout(binding = 1) uniform texture2D curt;    // N+1
-layout(binding = 2) uniform texture2D gent;    // quadro gerado (G) ja pronto
-layout(binding = 3) uniform texture2D mvt;     // vetores do jogo (do N+1)
-layout(binding = 4) uniform texture2D dpt;     // profundidade do jogo (do N+1)
-layout(binding = 5) uniform texture2D uit;     // HUD do jogo (do N+1)
+layout(binding = 2) uniform texture2D gent;    // generated frame (G), finished
+layout(binding = 3) uniform texture2D mvt;     // game vectors (of N+1)
+layout(binding = 4) uniform texture2D dpt;     // game depth (of N+1)
+layout(binding = 5) uniform texture2D uit;     // game HUD (of N+1)
 layout(std430, binding = 6) coherent buffer EXTB { uint e[]; } ext;
 layout(std430, binding = 7) writeonly buffer S0 { uint v[]; } s0;
 layout(std430, binding = 8) writeonly buffer S1 { uint v[]; } s1;
@@ -39,7 +39,7 @@ void main() {
 	ivec2 n0 = clamp(ivec2(o0 * ivec2(RW, RH) / ivec2(3840, 2160)), ivec2(0), max(gs - ivec2(nw, nh), ivec2(0)));
 	const uint P = uint(CW * CW), OC = 0x2000u / 4u, OV = OC + 4u * P, OD = OV + uint(nw * nh);
 	uint gi = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x, ng = gl_NumWorkGroups.x * gl_NumWorkGroups.y;
-	ivec2 l = ivec2(gl_WorkGroupID.xy) * 16 + ivec2(int(t & 15u), int(t >> 4u));   // 32x32 grupos = o recorte
+	ivec2 l = ivec2(gl_WorkGroupID.xy) * 16 + ivec2(int(t & 15u), int(t >> 4u));   // 32x32 groups = the crop
 	if (all(lessThan(l, ivec2(CW)))) { ivec2 p = o0 + l; uint i = uint(l.y * CW + l.x);
 		put(s, OC + i, packUnorm4x8(vec4(clamp(texelFetch(prevt, p, 0).rgb, 0.0, 1.0), 1.0)));
 		put(s, OC + P + i, packUnorm4x8(vec4(clamp(texelFetch(curt, p, 0).rgb, 0.0, 1.0), 1.0)));
@@ -54,6 +54,6 @@ void main() {
 				uint(gs.x) | uint(gs.y) << 16u, uint(ds.x) | uint(ds.y) << 16u, OC * 4u, OV * 4u, OD * 4u);
 			for (int k = 0; k < 16; k++) put(s, uint(k), H[k]); } }
 	memoryBarrierBuffer(); barrier();
-	if (t == 0u) { uint d = atomicAdd(ext.e[110], 1u);   // o ultimo grupo deste ciclo fecha o slot
+	if (t == 0u) { uint d = atomicAdd(ext.e[110], 1u);   // the last group of this cycle closes the slot
 		if (d + 1u == ng) { ext.e[110] = 0u; memoryBarrierBuffer(); atomicAdd(ext.e[109], 1u); } }
 }

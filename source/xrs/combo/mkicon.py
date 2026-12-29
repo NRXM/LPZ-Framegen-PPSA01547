@@ -1,14 +1,14 @@
-"""(LPZ 2.x TEST81) Gera lsfg/icon_k.h com o kernel dos icones do mundo (cb_ic) - copia do mkcombo.py.
-Antes: Gera lsfg/combo_k.h com os kernels do combo compilados para o PS5 (out/*.bin/.cache/.txt do ps5.sh).
-O codigo vai no ELF; o injetor sobe ele para o espaco morto do pipe do XRS so quando o combo liga (combo.h).
-uso: python -I mkcombo.py"""
+"""(LPZ 2.x TEST81) Generates lsfg/icon_k.h with the kernel of the world icons (cb_ic) - copy of mkcombo.py.
+Before: Generates lsfg/combo_k.h with the combo's kernels compiled for the PS5 (out/*.bin/.cache/.txt of ps5.sh).
+The code goes into the ELF; the injector puts it into the dead space of the XRS pipe only when the combo is turned on (combo.h).
+usage: python -I mkcombo.py"""
 import os, re, struct
 H = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(H, 'out')
 DST = os.path.join(H, '..', '..', 'lsfg', 'icon_k.h')
-# nome, push (dwords), grupo local
+# name, push (dwords), local group
 KS = [('cb_ic', 2, 16), ('cb_bc', 0, 16), ('vg_gm_g', 2, 8), ('vg_gm_n', 2, 8)]
 
-def kinfo(sid):   # o mesmo caminho do mklsfg/p75 (RADV com bytes no texto)
+def kinfo(sid):   # the same way as mklsfg/p75 (RADV with bytes in the text)
     d = open(os.path.join(OUT, sid + '.cache'), 'rb').read(); txt = open(os.path.join(OUT, sid + '.txt')).read()
     assert 'Shader disassembly is not supported' not in txt
     code = open(os.path.join(OUT, sid + '.bin'), 'rb').read(); i = d.find(code[:32]); assert i > 0
@@ -40,13 +40,13 @@ for n, np_, lx in KS:
     code += c + b'\0' * (-len(c) % 256)
     rows.append('  {%#x, %#x, %#x, %d, %d, 1, %d, 0, 0}, /* %s (%d bytes) */' % (off, r1, r2, lx, lx, np_, n, len(c)))
 s = ['/* Copyright (C) 2026 LPZ - SPDX-License-Identifier: GPL-3.0-or-later */',
-     '/* XRS (TEST81): kernel dos icones do mundo a 60 (xrs/combo/cb_ic.comp; ps5.sh + mkicon.py). Gerado - nao editar.',
-     ' * off = deslocamento dentro de IC_CODE (o injetor soma onde o codigo vai: logo depois do codigo do EX). */',
+     '/* XRS (TEST81): kernel of the world icons at 60 (xrs/combo/cb_ic.comp; ps5.sh + mkicon.py). Generated - do not edit.',
+     ' * off = offset inside IC_CODE (the injector adds where the code goes: right after EX\'s code). */',
      '#pragma once', '#include "lsfg_types.h"',
      'static const struct lp_kernel IC_KERNEL = ' + rows[0].split(' /*')[0].strip().rstrip(',') + ';',
-     'static const struct lp_kernel GMG_KERNEL = ' + rows[2].split(' /*')[0].strip().rstrip(',') + ';   /* (TEST81) vg_sync_gmont -DGATE_FULL (so com contador/menu) */',
-     'static const struct lp_kernel GMN_KERNEL = ' + rows[3].split(' /*')[0].strip().rstrip(',') + ';   /* (TEST81) vg_sync_gmont -DNOPV (sem contador/menu) */',
-     'static const struct lp_kernel BC_KERNEL = ' + rows[1].split(' /*')[0].strip().rstrip(',') + ';   /* (TEST81) captura da bancada (cb_bc) */',
+     'static const struct lp_kernel GMG_KERNEL = ' + rows[2].split(' /*')[0].strip().rstrip(',') + ';   /* (TEST81) vg_sync_gmont -DGATE_FULL (only with counter/menu) */',
+     'static const struct lp_kernel GMN_KERNEL = ' + rows[3].split(' /*')[0].strip().rstrip(',') + ';   /* (TEST81) vg_sync_gmont -DNOPV (without counter/menu) */',
+     'static const struct lp_kernel BC_KERNEL = ' + rows[1].split(' /*')[0].strip().rstrip(',') + ';   /* (TEST81) bench capture (cb_bc) */',
      'static const uint32_t IC_HIPATCH[%d] = {%s};' % (len(hip), ','.join(map(str, hip))),
      'static const unsigned char IC_CODE[%d] = {%s};' % (len(code), ','.join(map(str, code)))]
 open(DST, 'w', newline='\n').write('\n'.join(s) + '\n')

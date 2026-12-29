@@ -1,8 +1,8 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "lt_common.glsl"
-// (TEST86-LITE) lt_clr + lt_nq num passe so (mesmas contas, mesmos valores gravados; um despacho e uma barreira a menos):
-// zera o Z do splat (meio + N) e os vetores VM/VN, e reduz N e N+1 ao Q (1 amostra por 4x4, texel de cima a esquerda). 120x68 grupos.
+// (TEST86-LITE) lt_clr + lt_nq in a single pass (same math, same written values; one dispatch and one barrier less):
+// zeroes the Z of the splat (middle + N) and the vectors VM/VN, and reduces N and N+1 to Q (1 sample per 4x4, top left texel). 120x68 groups.
 // Copyright (C) 2026 LPZ
 // SPDX-License-Identifier: GPL-3.0-or-later
 layout(local_size_x = 8, local_size_y = 8) in;

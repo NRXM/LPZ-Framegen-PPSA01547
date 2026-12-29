@@ -1,7 +1,7 @@
 #version 450
 #extension GL_EXT_samplerless_texture_functions : require
-// LPZ 2.x COMBO (TEST78) - fim da mascara num passe so (era cb_m ST3+ST4, 4 passes): carro proprio dilata 9x9, fantasma fora do que
-// anda, gauss sigma 1,5 (9 taps) separavel; w = max(gauss(fant | prop), gauss(parado)), 1 em personagem | hud | parado. Blocos 16x16 + borda 8.
+// LPZ 2.x COMBO (TEST78) - end of the mask in a single pass (was cb_m ST3+ST4, 4 passes): own car dilates 9x9, ghost outside of what
+// moves, gauss sigma 1.5 (9 taps) separable; w = max(gauss(fant | prop), gauss(parado)), 1 in character | hud | still. Blocks 16x16 + border 8.
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(binding = 0) uniform texture2D tP;
 layout(binding = 1, r8) uniform writeonly image2D oW;
@@ -29,7 +29,7 @@ void main() {
 	for (int i = int(gl_LocalInvocationIndex); i < S * S; i += 256) {
 		ivec2 g = clamp(O + ivec2(i % S, i / S), ivec2(0), Q - 1); b0[i] = uint(texelFetch(tP, g, 0).r * 255.0 + 0.5); }
 	barrier();
-	for (int dir = 0; dir < 2; dir++) {   // par dilata r4
+	for (int dir = 0; dir < 2; dir++) {   // par dilates r4
 		ivec2 E = dir == 0 ? ivec2(1, 0) : ivec2(0, 1);
 		for (int i = int(gl_LocalInvocationIndex); i < S * S; i += 256) { ivec2 g = O + ivec2(i % S, i / S);
 			uint c = dir == 0 ? b0[i] : b1[i], par = 0u;
@@ -37,7 +37,7 @@ void main() {
 			uint o = (c & ~2u) | (par << 1); if (dir == 0) b1[i] = o; else b0[i] = o; }
 		barrier();
 	}
-	// gauss horizontal de (fant & !anda) | prop e de parado
+	// horizontal gauss of (fant & !anda) | prop and of parado
 	for (int i = int(gl_LocalInvocationIndex); i < S * S; i += 256) { ivec2 g = O + ivec2(i % S, i / S);
 		float x = 0.0, y = 0.0;
 		for (int k = -4; k <= 4; k++) { uint v = b0[ix(g + ivec2(k, 0))];

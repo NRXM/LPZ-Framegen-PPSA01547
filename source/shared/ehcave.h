@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Kuri - LPZ (derivative of LPZ Framegen by Lilpez, GPL-3.0-or-later)
-/* [unified] Cueva de codigo en el FINAL del .eh_frame del juego (RVA calculado en tiempo de ejecucion).
+/* [unified] Code cave at the END of the game's .eh_frame (RVA calculated at run time).
  *
- * Por que: las cuevas de .text (0x8F69300-0x8F6C000, ~11 KB) y el bss (0xE7C6000-0xE7C8000) son de VI-Patch: con todas sus
- * opciones (radio, freecam, gyro, ropa, Mandy...) no queda ningun hueco, y VI-Patch apaga su funcion si encuentra su cueva ocupada.
- * VI-Patch / PS Patch System no usan el .eh_frame del juego, asi que el codigo de LPZ vive ahi y no compite con nada de VI-Patch.
+ * Why: the .text caves (0x8F69300-0x8F6C000, ~11 KB) and the bss (0xE7C6000-0xE7C8000) belong to VI-Patch: with all its
+ * options (radio, freecam, gyro, clothes, Mandy...) no gap is left, and VI-Patch turns its function off if it finds its cave in use.
+ * VI-Patch / PS Patch System do not use the game's .eh_frame, so LPZ's code lives there and does not compete with VI-Patch.
  *
- * Tecnica: la misma que PS Patch System (illusionyy, Apache-2.0; patch/patch_shellcore.c) y VI-Patch usan para SceShellCore:
- * kernel_mprotect(RWX) del modulo + codigo en el final de .eh_frame. El diseno del objeto dynlib sale de PS Patch System (shared/dynlib.h).
- * Coste: se pisan ~6 KB de datos de desenrollado (unwind) al final del .eh_frame; solo importan si el juego lanza/depura una excepcion C++.
+ * Technique: the same as PS Patch System (illusionyy, Apache-2.0; patch/patch_shellcore.c) and VI-Patch use for SceShellCore:
+ * kernel_mprotect(RWX) of the module + code at the end of .eh_frame. The layout of the dynlib object comes from PS Patch System (shared/dynlib.h).
+ * Cost: ~6 KB of unwind data at the end of .eh_frame are overwritten; they only matter if the game throws/debugs a C++ exception.
  *
- * boot3 (rutina del 3er buffer) y mihawk (blob) calculan la MISMA direccion: no hay que pasarla entre ellos.
+ * boot3 (3rd-buffer routine) and mihawk (blob) calculate the SAME address: it need not be passed between them.
  */
 #pragma once
 #include <stdint.h>
@@ -20,20 +20,20 @@
 #include <ps5/kernel.h>
 #include "game_build.h"
 
-#define EH_BASE_VA     0x400000ULL     /* eboot del juego */
-#define EH_SPAN        0x1900u         /* (v1.4.0 LPZ) de volta ao tamanho da v1.3.6: 0x1E00 apagava o desenrolar do runtime C++ e o jogo caia ao abrir (67d3) */
-#define EH_CAVE3_OFF   0x0000u         /* rutina del 3er buffer (v1.4.0: + 4o buffer): hasta 0x300 B, mesmo endereco da v1.3.6 */
+#define EH_BASE_VA     0x400000ULL     /* the game's eboot */
+#define EH_SPAN        0x1900u         /* (v1.4.0 LPZ) back to the size of v1.3.6: 0x1E00 wiped the unwind data of the C++ runtime and the game crashed at start (67d3) */
+#define EH_CAVE3_OFF   0x0000u         /* 3rd-buffer routine (v1.4.0: + 4th buffer): up to 0x300 B, same address as in v1.3.6 */
 #define EH_CAVE3_MAX   0x0300u
-#define EH_FOV_OFF     0x0300u         /* (v1.4.0 LPZ) campo de vision abierto del XRS (boot3/mkfov.py, codigo + k y mascara) */
+#define EH_FOV_OFF     0x0300u         /* (v1.4.0 LPZ) wider field of view of XRS (boot3/mkfov.py, code + k and mask) */
 #define EH_FOV_MAX     0x0200u
-/* (v1.4.0 LPZ) o blob do mihawk (com o XRS, ~6 KB) nao cabe mais junto: vai para o enchimento zerado no fim do segmento
- * somente-leitura do eboot (RVA 0x9ec8ec0..0x9ecc000, 12,3 KB de zeros no 01.002.001, mesma pagina mapeada). So escreve se
- * estiver zerado ou ja com o nosso blob.
- * 01.003.001 (fork): the end of the last code page instead (GB_PAD_*, 11.5 KB of zeros). It is executable already, so no protection changes. */
+/* (v1.4.0 LPZ) mihawk's blob (with XRS, ~6 KB) does not fit in here any more: it goes to the zeroed padding at the end of the
+ * eboot's read-only segment (RVA 0x9ec8ec0..0x9ecc000, 12.3 KB of zeros in 01.002.001, same mapped page). Only writes if it is
+ * zero or already holds our blob.
+ * 01.003.001 (fork): gaps in the last code page instead (GB_PAD_*, GB_BLOB_*). It is executable already, so no protection changes. */
 #define PAD_VA         (EH_BASE_VA + GB_PAD_RVA)
 #define PAD_END        (EH_BASE_VA + GB_PAD_END)
 #define EH_BLOB_MAX    0x1900u
-#define EH_TAIL_KEEP   0x40u           /* se respeta el terminador y el ultimo trozo del .eh_frame */
+#define EH_TAIL_KEEP   0x40u           /* the terminator and the last piece of .eh_frame are left alone */
 #define EH_MIN_SIZE    0x10000u
 
 struct eh_obj {   /* dynlib_obj_t de PS5 (PS Patch System shared/dynlib.h) */
@@ -44,7 +44,7 @@ struct eh_obj {   /* dynlib_obj_t de PS5 (PS Patch System shared/dynlib.h) */
   unsigned long unknown4[5], dynsec, unknown5[6];
 };
 
-/* modulo principal (mapbase == 0x400000) de la lista de objetos del proceso: proc + 0x3e8 */
+/* main module (mapbase == 0x400000) of the process's object list: proc + 0x3e8 */
 static int eh_main_obj(pid_t pid, struct eh_obj *o) {
   intptr_t kproc = kernel_get_proc(pid); unsigned long k = 0;
   if (!kproc || kernel_copyout(kproc + 0x3e8, &k, 8) < 0) return -1;
@@ -56,7 +56,7 @@ static int eh_main_obj(pid_t pid, struct eh_obj *o) {
   return -1;
 }
 
-/* VA del inicio de la cueva (16 alineado), o 0 si no se puede garantizar. No escribe nada. */
+/* VA of the start of the cave (16 aligned), or 0 if it cannot be guaranteed. Writes nothing. */
 static uint64_t eh_cave_base(pid_t pid, FILE *log) {
   struct eh_obj o; memset(&o, 0, sizeof o);
   if (eh_main_obj(pid, &o)) { if (log) fprintf(log, "eh-cave: main module not found\n"); return 0; }
@@ -111,10 +111,10 @@ static int eh_rwx(pid_t pid, uint64_t va, size_t len, const char *who, int tries
   if (EH_GONE(pid)) { if (log) fprintf(log, "%s: the game is closing: nothing written\n", who); return -2; }
   return -1;
 }
-/* RWX (7) sobre las paginas de 16 KB que cubren la cueva, igual que PS Patch System; confirma que quedo ejecutable. */
+/* RWX (7) on the 16 KB pages that cover the cave, like PS Patch System; confirms that it is executable. */
 static int eh_make_exec(pid_t pid, uint64_t base, int tries, FILE *log) { return eh_rwx(pid, base, EH_SPAN, "eh-cave", tries, log); }
 
-/* escribe y verifica (sin devolver la proteccion: tiene que seguir ejecutable) */
+/* writes and verifies (without giving the protection back: it has to stay executable) */
 static int eh_write(pid_t pid, uint64_t addr, const void *buf, size_t len) {
   static uint8_t chk[0x2000];
   if (len > sizeof chk) return -1;
@@ -123,7 +123,7 @@ static int eh_write(pid_t pid, uint64_t addr, const void *buf, size_t len) {
   return memcmp(chk, buf, len) ? -4 : 0;
 }
 
-/* (v1.4.0 LPZ) area do blob no enchimento do segmento RO: 0 = livre (zerada ou ja nossa) e executavel */
+/* (v1.4.0 LPZ) area of the blob: 0 = free (zero or already ours) and executable */
 #if GB_PAD_IS_TEXT   /* code pages: already executable, their protection stays as it is (the caller writes with write_code) */
 static int pad_prepare(pid_t pid, uint64_t va, const uint8_t *code, size_t len, FILE *log) {
   static uint8_t cur[EH_BLOB_MAX]; int busy = 0;

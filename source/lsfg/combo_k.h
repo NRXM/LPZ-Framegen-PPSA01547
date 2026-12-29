@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 LPZ - SPDX-License-Identifier: GPL-3.0-or-later */
-/* XRS combo (Lossless na tela, XRS onde melhor): kernels proprios (xrs/combo: cb_in, cb_a, cb_zh, cb_zm, cb_f1, cb_f2, cb_dmw; ps5.sh + mkcombo.py). Gerado - nao editar.
- * off = deslocamento dentro de CB_CODE (o injetor soma onde o codigo vai no espaco morto do pipe). */
+/* XRS combo (Lossless on screen, XRS where it is better): own kernels (xrs/combo: cb_in, cb_a, cb_zh, cb_zm, cb_f1, cb_f2, cb_dmw; ps5.sh + mkcombo.py). Generated - do not edit.
+ * off = offset inside CB_CODE (the injector adds where the code goes in the dead space of the pipe). */
 #pragma once
 #include "lsfg_types.h"
 enum { CBK_IN, CBK_A, CBK_ZH, CBK_ZM, CBK_F1, CBK_F2, CBK_DMW, CBK_CP, CB_NK };

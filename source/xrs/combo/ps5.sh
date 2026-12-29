@@ -1,5 +1,5 @@
-# Compila os kernels do combo para o PS5 (RADV navi21 wave32, igual ao resto do XRS): spv/*.spv -> out/<nome>.{txt,bin,cache}
-# uso (WSL): bash ps5.sh [so_este_kernel]   (depois: python -I mkcombo.py -> ../../lsfg/combo_k.h; p75.py troca o gmont no lsfg_pipe_ex.h)
+# Compiles the combo's kernels for the PS5 (RADV navi21 wave32, like the rest of XRS): spv/*.spv -> out/<name>.{txt,bin,cache}
+# usage (WSL): bash ps5.sh [only_this_kernel]   (then: python -I mkcombo.py -> ../../lsfg/combo_k.h; p75.py replaces gmont in lsfg_pipe_ex.h)
 set -e; cd "$(dirname "$0")"; mkdir -p out
 SH="${LPZ_SHADERS:-$(pwd)/../../shaders}"   # radvc.py, disasm2bin.py
 export RADV_PERFTEST=cswave32 RADV_FORCE_FAMILY=navi21 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json
@@ -19,7 +19,7 @@ c cb_f2 cb_f2 2,3 0 &
 c cb_cp cb_cp 7,2,3 8 &
 c cb_ic cb_ic 2,2,2,2,2,7,7,3,3,3,3,3,3,3,2 8 &
 c cb_bc cb_bc 2,2,2,2,2,2,7,7,7,7 0 &
-c cb_tc cb_tc 2,2,2,2,2,2,7,7,7,7 8 &   # (TEST93-TAA) captura do upscaler do jogo (mihawk/taa_hook.h; depois: python -I mktaa.py)
+c cb_tc cb_tc 2,2,2,2,2,2,7,7,7,7 8 &   # (TEST93-TAA) capture of the game's upscaler (mihawk/taa_hook.h; then: python -I mktaa.py)
 c vg_gm_g vg_sync_gmont_g 0,2,2,2,2,2,7,7,3,2,2,2,7,7,7,2 8 &
 c vg_gm_n vg_sync_gmont_n 0,2,2,2,2,2,7,7,3,2,2,2,7,7,7,2 8 &
 wait

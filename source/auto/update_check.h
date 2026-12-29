@@ -1,6 +1,6 @@
-/* LPZ Framegen - aviso de versao nova (v1.2.1). Pergunta ao GitHub qual e a ultima release (HTTPS pela biblioteca do proprio
- * PS5, como o exemplo http2_get do SDK) e, se for mais nova que esta, avisa e grava /data/lpz/update.txt (a pagina :7979 mostra).
- * So AVISA: nunca baixa nem roda nada. Roda numa linha separada para nao atrasar o launcher (sem internet, so desiste). */
+/* LPZ Framegen - notice about a new version (v1.2.1). Asks GitHub for the latest release (HTTPS through the PS5's own
+ * library, like the SDK's http2_get sample) and, if it is newer than this one, gives a notice and writes /data/lpz/update.txt (the page :7979 shows it).
+ * It only gives a NOTICE: never downloads or runs anything. Runs in its own thread so as not to delay the launcher (without internet it just gives up). */
 #pragma once
 #include <pthread.h>
 int sceNetInit(void);
@@ -21,7 +21,7 @@ static int ver_parse(const char *s, int v[3]) {   /* "v1.2.1" -> 1 2 1 */
   v[0] = v[1] = v[2] = 0; if (*s == 'v' || *s == 'V') s++;
   return sscanf(s, "%d.%d.%d", &v[0], &v[1], &v[2]) >= 2;
 }
-static int ver_newer(const char *a, const char *b) {   /* a mais nova que b? */
+static int ver_newer(const char *a, const char *b) {   /* is a newer than b? */
   int x[3], y[3]; if (!ver_parse(a, x) || !ver_parse(b, y)) return 0;
   for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] > y[i];
   return 0;

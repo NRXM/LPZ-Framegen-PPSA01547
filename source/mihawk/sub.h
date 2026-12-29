@@ -1,62 +1,62 @@
-/* (50) GANCHO DO ENVIO DE LISTAS (sceAgcDriverSubmitDcb do jogo, GOT GB_GOT_SUBMIT).
- * Codigo (sub.c) e dados vivem no fim da area de passagem (stg + MH_SUB_OFF), que o injetor torna executavel.
- * Fase 1 (diagnostico): cada lista que o jogo envia e percorrida (com as sub-listas chamadas por IB) procurando
- *   - descritores de imagem dos vetores do jogo (quem LE os vetores no quadro);
- *   - a inicializacao da memoria dos vetores (buffer V# em COMPUTE_USER_DATA_0 = 0x240) = memoria temporaria trocando de dono.
- * Nada e alterado na lista. */
+/* (50) HOOK OF THE LIST SUBMISSION (the game's sceAgcDriverSubmitDcb, GOT GB_GOT_SUBMIT).
+ * Code (sub.c) and data live at the end of the staging area (stg + MH_SUB_OFF), which the injector makes executable.
+ * Phase 1 (diagnostics): every list the game submits is walked through (with the sub-lists called by IB) looking for
+ *   - image descriptors of the game's vectors (who READS the vectors in the frame);
+ *   - the initialization of the vectors' memory (buffer V# in COMPUTE_USER_DATA_0 = 0x240) = temporary memory changing its owner.
+ * Nothing in the list is changed. */
 #pragma once
 #include <stdint.h>
-#define MH_SUB_OFF   0xF0000ULL            /* stg + 0xF0000: codigo (ate 0x6000) e depois os dados */
+#define MH_SUB_OFF   0xF0000ULL            /* stg + 0xF0000: code (up to 0x6000) and then the data */
 #define MH_SUB_DATA  0xF6000ULL
-#define MH_STG_XFER  0xF0000ULL            /* o que sobra para as copias do injetor */
+#define MH_STG_XFER  0xF0000ULL            /* what is left for the injector's copies */
 #define MH_SUBMIT_GOT (0x400000ULL + GB_GOT_SUBMIT)   /* sceAgcDriverSubmitDcb (NID UglJIZjGssM) */
 #define MH_ACB_GOT    (0x400000ULL + GB_GOT_ACB)   /* sceAgcDriverSubmitAcb (NID gSRnr79F8tQ) */
-#define MH_SHR_GOT    (0x400000ULL + GB_GOT_SHR)   /* (52) sceAgcCbSetShRegisterRangeDirect(cb, reg, valores, n): o motor grava os registradores por aqui */
+#define MH_SHR_GOT    (0x400000ULL + GB_GOT_SHR)   /* (52) sceAgcCbSetShRegisterRangeDirect(cb, reg, values, n): the engine writes the registers here */
 #define SUB_RING 64
 #define SUB_MARK 8
 struct sub_ent {
-  uint64_t frame;                 /* s->calls na hora do envio (trocas de tela ja feitas) */
-  uint64_t words;                 /* endereco da lista enviada */
-  uint32_t count, total;          /* palavras da lista; palavras percorridas com as sub-listas */
-  uint32_t ndesc, ninit, nib, nbad;   /* descritores dos vetores; inicializacoes da memoria; IBs seguidas; pacotes estranhos */
-  uint32_t desc_pos[SUB_MARK], init_pos[SUB_MARK];   /* posicao (palavras percorridas) dos primeiros achados */
-  uint32_t last_desc, last_disp;  /* ultima posicao com descritor dos vetores; ultimo DISPATCH/DRAW antes dela + depois */
+  uint64_t frame;                 /* s->calls at submission time (screen flips already done) */
+  uint64_t words;                 /* address of the submitted list */
+  uint32_t count, total;          /* words of the list; words walked through including the sub-lists */
+  uint32_t ndesc, ninit, nib, nbad;   /* descriptors of the vectors; memory initializations; IBs followed; odd packets */
+  uint32_t desc_pos[SUB_MARK], init_pos[SUB_MARK];   /* position (words walked) of the first finds */
+  uint32_t last_desc, last_disp;  /* last position with a descriptor of the vectors; last DISPATCH/DRAW before it + after */
   uint32_t ndisp, pad;
-  uint64_t raw[4];                /* (51f) a estrutura que o jogo passou, crua */
+  uint64_t raw[4];                /* (51f) the structure the game passed, raw */
 };
 struct sub_area {
-  uint64_t magic;                 /* SUB_MAGIC quando o injetor preencheu */
-  uint64_t fn_orig;               /* sceAgcDriverSubmitDcb de verdade */
-  uint32_t on, vec_w0;            /* on: 1 = percorrer; vec_w0 = palavra 0 do descritor dos vetores (base >> 8) */
-  uint32_t vb_lo, vb_hi;          /* base dos vetores (bytes): parte baixa / alta (V# do buffer) */
-  uint64_t n;                     /* envios vistos */
-  uint64_t max_words;             /* limite por envio (seguranca) */
+  uint64_t magic;                 /* SUB_MAGIC once the injector has filled it in */
+  uint64_t fn_orig;               /* the real sceAgcDriverSubmitDcb */
+  uint32_t on, vec_w0;            /* on: 1 = walk through; vec_w0 = word 0 of the vectors' descriptor (base >> 8) */
+  uint32_t vb_lo, vb_hi;          /* base of the vectors (bytes): low / high part (V# of the buffer) */
+  uint64_t n;                     /* submissions seen */
+  uint64_t max_words;             /* limit per submission (safety) */
   struct sub_ent ring[SUB_RING];
   uint64_t acb_fn, acb_n, acb_last[6];
-  uint64_t lo, hi;                /* (51g) faixa legivel (mapa do processo) onde as listas podem ser percorridas alem da contagem */
+  uint64_t lo, hi;                /* (51g) readable range (process map) in which the lists may be walked beyond the count */
   uint32_t nchain, pad2;
-  /* (52) reinicializacao da memoria dos vetores vista na GRAVACAO (CPU): sceAgcCbSetShRegisterRangeDirect(reg 0x240, V# dos vetores) */
+  /* (52) reinitialization of the vectors' memory seen while RECORDING (CPU): sceAgcCbSetShRegisterRangeDirect(reg 0x240, V# of the vectors) */
   uint64_t shr_fn, shr_calls, shr_hits, shr_frame_last, shr_cb[6];
   uint32_t shr_reg_last, shr_n_last, shr_per_frame[16], shr_hit_idx[16], shr_cur, shr_hit_cur;
-  uint64_t shr_frame;   /* (51f) sceAgcDriverSubmitAcb: original, chamadas, ultimos argumentos */
-  /* (53) COPIA DOS VETORES: no reinicio da memoria (o fim da vida dos vetores no quadro), antes de o jogo gravar o V#,
-   * entram pacotes DMA_DATA (CP DMA via L2, CP_SYNC) na propria lista do jogo copiando os vetores (dados + metadados de
-   * compressao, mesma distancia) para a nossa area; o XRS le a copia. cp_want: 1 = o gancho aloca a area; 2 = copiar; 3 = parou (cursor estranho) */
+  uint64_t shr_frame;   /* (51f) sceAgcDriverSubmitAcb: original, calls, last arguments */
+  /* (53) VECTOR COPY: at the restart of the memory (the end of the vectors' life in the frame), before the game writes the V#,
+   * DMA_DATA packets (CP DMA through L2, CP_SYNC) go into the game's own list and copy the vectors (data + compression
+   * metadata, same distance) to our area; XRS reads the copy. cp_want: 1 = the hook allocates the area; 2 = copy; 3 = stopped (odd cursor) */
   uint64_t cp_va, cp_size, cp_src, cp_dst, cp_len, cp_msrc, cp_mdst, cp_mlen;
   uint64_t cp_n, cp_skip, cp_frame, cp_badcur;
   int64_t cp_phys; int32_t cp_rc, cp_want;
-  uint64_t cp_size2, cp_align; int32_t cp_rc2, cp_async;   /* (53b) 2a tentativa: tamanho justo, alinhamento de 64 KiB; (RC3) cp_async (era cp_pad): 1 = DMA_DATA sem CP_SYNC */
-  uint64_t cp_mark;   /* (53d) endereco GPU onde um WRITE_DATA depois das copias grava o quadro: prova que a GPU executou */
-  /* (53e) o reinicio e o COMECO da vida dos vetores (53d: a GPU copia, mas antes de o jogo escrever). A copia vai K chamadas depois,
-   * NA MESMA LISTA (mesmo objeto cb): as passadas que escrevem/leem os vetores vem depois nela. O injetor varre K. */
+  uint64_t cp_size2, cp_align; int32_t cp_rc2, cp_async;   /* (53b) 2nd try: exact size, 64 KiB alignment; (RC3) cp_async (was cp_pad): 1 = DMA_DATA without CP_SYNC */
+  uint64_t cp_mark;   /* (53d) GPU address where a WRITE_DATA after the copies writes the frame: proves that the GPU executed it */
+  /* (53e) the restart is the START of the vectors' life (53d: the GPU copies, but before the game writes). The copy goes K calls later,
+   * IN THE SAME LIST (same cb object): the passes that write/read the vectors come later in it. The injector scans K. */
   uint64_t hit_cb; uint32_t after, after_last, cp_k, cp_kdone;
-  /* (53f) GRAVACAO da lista do reinicio: 1 quadro (do reinicio ao proximo) de chamadas {reg, n, valor 0, posicao} em stg + rec_buf_off.
-   * rec_on: 1 = pedido (comeca no proximo reinicio), 2 = gravando, 3 = pronto. O injetor nao faz upload enquanto grava. */
+  /* (53f) RECORDING of the list with the restart: 1 frame (from one restart to the next) of calls {reg, n, value 0, position} in stg + rec_buf_off.
+   * rec_on: 1 = requested (starts at the next restart), 2 = recording, 3 = ready. The injector does not upload while it records. */
   uint32_t rec_on, rec_n, rec_max, rec_pad; uint64_t rec_buf;
-  /* (53g) MARCADOR FIXO: as passadas que usam os vetores tem o descritor (T#) deles numa tabela no fim do bloco da lista (dados
-   * embutidos); o motor passa o ponteiro da tabela nos registradores. Cada chamada com ponteiro para dentro da faixa legivel
-   * e olhada (64 palavras); achou o T# dos vetores = referencia. A copia vai na chamada seguinte da mesma lista depois da
-   * referencia numero ref_r do quadro (contado a partir do reinicio). ref_r = 0: copia desligada. */
+  /* (53g) FIXED MARKER: the passes that use the vectors have their descriptor (T#) in a table at the end of the list block (embedded
+   * data); the engine passes the table pointer in the registers. Every call with a pointer into the readable range
+   * is looked at (64 words); the vectors' T# found = reference. The copy goes into the next call of the same list after
+   * reference number ref_r of the frame (counted from the restart). ref_r = 0: copy off. */
   uint32_t ref_n, ref_last_n, ref_r, ref_done; uint64_t pend_cb, ref_scans;
   uint64_t ref_cb[16]; uint32_t ref_reg[16], ref_pos[16];
   /* (RC19) ref_probe = 1: the search counts every reference of the frame (up to 16) while the copy stays after reference ref_r:

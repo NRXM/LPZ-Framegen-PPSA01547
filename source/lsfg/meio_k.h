@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 LPZ - SPDX-License-Identifier: GPL-3.0-or-later */
-/* XRS kernels of "meio_leve" (RC25): xrs/meio (build.sh + mkmeio.py). Gerado - nao editar.
- * off = deslocamento dentro de MK_CODE (o injetor soma onde o bloco vai, meio.h). */
+/* XRS kernels of "meio_leve" (RC25): xrs/meio (build.sh + mkmeio.py). Generated - do not edit.
+ * off = offset inside MK_CODE (the injector adds where the block goes, meio.h). */
 #pragma once
 #include "lsfg_types.h"
 enum { MK_MBL3, MK_MBL3R, MK_LAP3, MK_CAM3A, MK_CAM3B, MK_GDEC3, MK_GDEC4, MK_GMONT3, MK_HUDD3, MK_NK };

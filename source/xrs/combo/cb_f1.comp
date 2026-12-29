@@ -1,15 +1,15 @@
 #version 450
 #extension GL_EXT_samplerless_texture_functions : require
-// LPZ 2.x COMBO (TEST78) - morfologia da mascara num passe so (era cb_m ST1+ST2, 4 passes): blocos de 16x16 com borda de 11 em
-// memoria compartilhada, cada etapa separavel com a borda da imagem repetida igual ao cv2 (BORDER_REPLICATE, imagem intermediaria).
-// Entrada M0 (cb_a) + hud (cb_in). Saida P r8 = bits: 0 pe (abre 5x5 + dilata 15x15), 1 par (fecha 5x5), 2 fant (abre 3x3 + dilata 5x5),
-// 3 anda (dilata 7x7), 4 hud (dilata 9x9), 5 parado (soma 5x5 de |N-N1| < 50, erode 5x5). Ref.: combo_spec2.py.
+// LPZ 2.x COMBO (TEST78) - morphology of the mask in a single pass (was cb_m ST1+ST2, 4 passes): blocks of 16x16 with a border of 11 in
+// shared memory, each stage separable with the image edge repeated as in cv2 (BORDER_REPLICATE, intermediate image).
+// Input M0 (cb_a) + hud (cb_in). Output P r8 = bits: 0 pe = character (opens 5x5 + dilates 15x15), 1 par = own car (closes 5x5), 2 fant = ghost (opens 3x3 + dilates 5x5),
+// 3 anda = moves (dilates 7x7), 4 hud (dilates 9x9), 5 parado = still (5x5 sum of |N-N1| < 50, erodes 5x5). Ref.: combo_spec2.py.
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(binding = 0) uniform texture2D tM;
 layout(binding = 1) uniform texture2D tH;
 layout(binding = 2, r8) uniform writeonly image2D oP;
-layout(binding = 3, r8) uniform restrict image2D oHold;   // (TEST80) quadros que a personagem ainda segura (persistente, 0..255 / 255)
-layout(std430, binding = 4) readonly buffer EXTB { uint e[]; } ext;   // e[106]: bit 1 = 'parado' (est) ligado; bits 8..15 = quadros do seguro da personagem
+layout(binding = 3, r8) uniform restrict image2D oHold;   // (TEST80) frames for which the character is still held (persistent, 0..255 / 255)
+layout(std430, binding = 4) readonly buffer EXTB { uint e[]; } ext;   // e[106]: bit 1 = 'still' (est) on; bits 8..15 = frames of the character hold
 const ivec2 Q = ivec2(960, 540);
 const int T = 16, R = 15, S = T + 2 * R;   // (RC10) R 11 -> 15: room for the head margin
 shared uint s0[S * S], s1[S * S];
@@ -27,7 +27,7 @@ void main() {
 		s0[i] = (m.r > 0.5 ? 1u : 0u) | (m.g > 0.5 ? 2u : 0u) | (fa << 2) | (mv << 3) | (hu > 0.5 ? 16u : 0u) | (uint(m.b + 0.5) << 16);
 	}
 	barrier();
-	// ST1 (horizontal, depois vertical): pe erode r2, par dilata r2, soma r2 do |N-N1|, fant erode r1, anda dilata r3, hud dilata r4
+	// ST1 (horizontal, then vertical): pe erodes r2, par dilates r2, sum r2 of |N-N1|, fant erodes r1, anda dilates r3, hud dilates r4
 	for (int dir = 0; dir < 2; dir++) {
 		ivec2 E = dir == 0 ? ivec2(1, 0) : ivec2(0, 1);
 		for (int i = int(gl_LocalInvocationIndex); i < S * S; i += 256) { ivec2 g = O + ivec2(i % S, i / S);
@@ -41,7 +41,7 @@ void main() {
 			if (dir == 0) s1[i] = o; else s0[i] = o; }
 		barrier();
 	}
-	// ST2: pe dilata r9, par erode r2, parado = erode r2 de (soma 5x5 < 49,5), fant dilata r3
+	// ST2: pe dilates r9, par erodes r2, parado = erodes r2 of (5x5 sum < 49.5), fant dilates r3
 	for (int dir = 0; dir < 2; dir++) {
 		ivec2 E = dir == 0 ? ivec2(1, 0) : ivec2(0, 1);
 		for (int i = int(gl_LocalInvocationIndex); i < S * S; i += 256) { ivec2 g = O + ivec2(i % S, i / S);
@@ -59,8 +59,8 @@ void main() {
 	ivec2 l = ivec2(gl_LocalInvocationID.xy) + R, g = O + l;
 	if (all(lessThan(g, Q))) {
 		uint v = s0[l.y * S + l.x] & 63u, fl = ext.e[106], hn = (fl >> 8) & 255u;
-		if ((fl & 2u) == 0u) v &= ~32u;   // (TEST80) sem 'parado pela cor -> XRS': com a camera parada o chao e as sombras ficam no Lossless
-		if (hn > 0u) {                    // (TEST80) seguro: a personagem vista ha menos de hn quadros continua personagem (nao pisca liga/desliga)
+		if ((fl & 2u) == 0u) v &= ~32u;   // (TEST80) without 'still by color -> XRS': with a still camera the ground and the shadows stay with Lossless
+		if (hn > 0u) {                    // (TEST80) hold: a character seen less than hn frames ago is still the character (does not flicker on/off)
 			uint h = min(uint(imageLoad(oHold, g).r * 255.0 + 0.5), hn);
 			h = (v & 1u) != 0u ? hn : (h > 0u ? h - 1u : 0u);
 			imageStore(oHold, g, vec4(float(h) / 255.0)); if (h > 0u) v |= 1u; }

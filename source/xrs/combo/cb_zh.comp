@@ -1,8 +1,8 @@
 #version 450
 #extension GL_EXT_samplerless_texture_functions : require
-// LPZ 2.x COMBO (TEST78) - semente do carro proprio: histograma do Z (log2, 1/64 de oitava) dos pixels par0 (parado na tela onde a
-// camera diz que anda) na janela de baixo do meio (y >= 45%, x 30-70% de Q). O cb_zm tira a mediana e zera o histograma.
-// Ref.: combo_spec2.py (regra a). Grade: 48 x 38 grupos de 8x8 a partir de (288, 243).
+// LPZ 2.x COMBO (TEST78) - seed of the own car: histogram of Z (log2, 1/64 octave) of the par0 pixels (still on the screen where the
+// camera says it moves) in the window at bottom center (y >= 45%, x 30-70% of Q). cb_zm takes the median and zeroes the histogram.
+// Ref.: combo_spec2.py (rule a). Grid: 48 x 38 groups of 8x8 from (288, 243).
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 0) uniform texture2D tVC;
 layout(binding = 1) uniform texture2D tZ;

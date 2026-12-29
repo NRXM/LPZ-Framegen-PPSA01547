@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 LPZ - SPDX-License-Identifier: GPL-3.0-or-later */
-/* XRS Lite (TEST81-LITE, TEST86-LITE): kernels (xrs/lite; spv.sh + ps5.sh + mklite.py). Gerado - nao editar.
- * off = deslocamento dentro de LT_CODE (o injetor soma onde o bloco vai, lite.h). */
+/* XRS Lite (TEST81-LITE, TEST86-LITE): kernels (xrs/lite; spv.sh + ps5.sh + mklite.py). Generated - do not edit.
+ * off = offset inside LT_CODE (the injector adds where the block goes, lite.h). */
 #pragma once
 #include "lsfg_types.h"
 enum { LTK_CN, LTK_CJ, LTK_CQ, LTK_HM, LTK_SPLAT, LTK_VEC, LTK_TILE, LTK_JFA16, LTK_JFA8, LTK_JFA4, LTK_JFA2, LTK_JFA1, LTK_LW, LTK_FILL, LTK_COMP, LT_NK };

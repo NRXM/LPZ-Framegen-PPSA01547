@@ -6,7 +6,7 @@ for l in sys.stdin.read().split('\n'):
     if not l.strip() or l.startswith('#'): continue
     n, old, new = l.rstrip('\r').split('@@')
     c = s.count(old)
-    if c != int(n): print('CONTAGEM', p, repr(old), c, 'esperado', n); bad = 1; continue
+    if c != int(n): print('COUNT', p, repr(old), c, 'expected', n); bad = 1; continue
     s = s.replace(old, new.replace('\\n', nl))
 if not bad: open(p, 'w', encoding='utf-8', newline='').write(s)
 sys.exit(bad)

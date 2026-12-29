@@ -1,11 +1,11 @@
-"""Menoli radvc - compila um compute shader SPIR-V com o RADV (ACO) para NAVI21 (gfx1030)
-sem GPU (null winsys), e imprime o disassembly do RADV_DEBUG=shaders.
+"""Menoli radvc - compiles a SPIR-V compute shader with RADV (ACO) for NAVI21 (gfx1030)
+without a GPU (null winsys), and prints the disassembly of RADV_DEBUG=shaders.
 
-uso (no WSL):
+usage (in WSL):
   RADV_FORCE_FAMILY=navi21 RADV_DEBUG=shaders MESA_SHADER_CACHE_DISABLE=true \
   VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json \
   python3 radvc.py shader.spv "1,1,0,0,0,3" PUSH_BYTES [spec_u32,...]
-  bindings: lista de tipos por binding (1=combined image sampler, 3=storage image,
+  bindings: list of types per binding (1=combined image sampler, 3=storage image,
             7=storage buffer, 2=sampled image, 0=sampler)
 """
 import ctypes as C, sys, os
@@ -30,7 +30,7 @@ class PCCI(C.Structure): _fields_ = [("sType", C.c_int), ("pNext", P), ("flags",
 class CPCI(C.Structure): _fields_ = [("sType", C.c_int), ("pNext", P), ("flags", U32), ("stage", PSSCI), ("layout", P), ("base", P), ("bi", C.c_int32)]
 
 def ok(r, what):
-    if r != 0: raise SystemExit("%s falhou: %d" % (what, r))
+    if r != 0: raise SystemExit("%s failed: %d" % (what, r))
 
 def main():
     spv = open(sys.argv[1], "rb").read()
@@ -59,7 +59,7 @@ def main():
     stage = PSSCI(18, None, 0, 0x20, mod, b"main", sip)
     cache = P(); ok(vk.vkCreatePipelineCache(dev, C.byref(PCCI(17, None, 0, 0, None)), None, C.byref(cache)), "cache")
     pipe = P(); ok(vk.vkCreateComputePipelines(dev, cache, 1, C.byref(CPCI(29, None, 0, stage, pl, None, -1)), None, C.byref(pipe)), "pipeline")
-    print("OK pipeline criado", file=sys.stderr)
+    print("OK pipeline created", file=sys.stderr)
     if os.environ.get("RADVC_CACHE"):
         sz = C.c_size_t(0); vk.vkGetPipelineCacheData(dev, cache, C.byref(sz), None)
         b = C.create_string_buffer(sz.value); vk.vkGetPipelineCacheData(dev, cache, C.byref(sz), b)

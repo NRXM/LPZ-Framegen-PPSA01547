@@ -24,7 +24,7 @@ bool lpz_cnt(ivec2 o) {   // LPZ card box + 8 px (as vg_sync_gmont)
 	for (uint v = 0u; v < 2u; v++) { uint b1 = ext.e[1013u + 2u * v]; if (b1 == 0u || (ext.e[1000u + 2u * v] & 2u) == 0u) continue; uint b0 = ext.e[1012u + 2u * v];
 		if (o.x >= int(b0 & 0xffffu) - 8 && o.y >= int(b0 >> 16u) - 8 && o.x < int(b1 & 0xffffu) + 8 && o.y < int(b1 >> 16u) + 8) return true; }
 	return false; }
-bool pv_mk(uint v, ivec2 o) {   // LPZ drawing on a real frame (vaga v): box (bit 1) or the counter letters mask (bit 0) - same as vg_sync_gmont
+bool pv_mk(uint v, ivec2 o) {   // LPZ drawing on a real frame (slot v): box (bit 1) or the counter letters mask (bit 0) - same as vg_sync_gmont
 	uint fl = ext.e[1000u + 2u * v];
 	if (fl == 0u) return false;
 	if ((fl & 2u) != 0u) { uint a = ext.e[1012u + 2u * v], c = ext.e[1013u + 2u * v]; return o.x >= int(a & 0xffffu) && o.y >= int(a >> 16u) && o.x < int(c & 0xffffu) && o.y < int(c >> 16u); }
@@ -54,7 +54,7 @@ void main() {
 		d = texelFetch(dmt, clamp(b + off, ivec2(0), ivec2(959, 539)), 0); }
 	vec2 o = d.xy * 4.0 / vec2(3840.0, 2160.0);
 	if (((ext.e[1000] | ext.e[1002]) & 3u) != 0u) {   // LPZ counter/menu drawn on the real frames: a sample on it takes the other frame
-		uint sc = ext.e[1010] & 1u;   // vaga of N+1 (the other one is N's)
+		uint sc = ext.e[1010] & 1u;   // slot of N+1 (the other one is N's)
 		bool ha = pv_mk(sc ^ 1u, ivec2(floor((uv + 0.5 * o) * vec2(3840.0, 2160.0)))), hb = pv_mk(sc, ivec2(floor((uv - 0.5 * o) * vec2(3840.0, 2160.0))));
 		if (ha && hb) { imageStore(outi, p, vec4(texelFetch(n1t, p, 0).rgb, 1.0)); return; }
 		if (ha) d.z = 1.0; else if (hb) d.z = 0.0;
@@ -64,7 +64,7 @@ void main() {
 #ifdef LT_DESF
 	float DESF = tn ? uintBitsToFloat(ext.e[43]) : 0.0;
 #else
-	const float DESF = 0.0;   // (TEST86-LITE) sem desfoque no Lite nesta etapa (pedido: blur e opcoes fora); -DLT_DESF volta o da TEST85
+	const float DESF = 0.0;   // (TEST86-LITE) no blur in Lite at this stage (request: blur and options out); -DLT_DESF brings back that of TEST85
 #endif
 	if (mexe && DESF > 0.0) {   // motion blur (the vg_sync_mbl strength "desfoque"): +3 reads of each frame along the vector
 		vec2 st = o * (0.03 * DESF); float sl = length(st * vec2(3840.0, 2160.0)); if (sl > 1.5 * DESF) st *= 1.5 * DESF / sl;   // step at most 1.5 * desfoque px

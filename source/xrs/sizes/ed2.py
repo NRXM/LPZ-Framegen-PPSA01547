@@ -33,7 +33,7 @@ for p, L in ED.items():
     s = open(p, encoding='utf-8', newline='').read(); nl = '\r\n' if '\r\n' in s else '\n'; ok = 1
     for n, old, new in L:
         c = s.count(old)
-        if c != n: print('CONTAGEM', p, repr(old[:60]), c, 'esperado', n); ok = 0; bad = 1; continue
+        if c != n: print('COUNT', p, repr(old[:60]), c, 'expected', n); ok = 0; bad = 1; continue
         s = s.replace(old, new.replace('\n', nl))
     if ok: open(p, 'w', encoding='utf-8', newline='').write(s); print('ok', p, len(L))
 sys.exit(bad)

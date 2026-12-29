@@ -10,7 +10,7 @@ $V cb_cp.comp -o spv/cb_cp.spv > spv/cb_cp.log || { cat spv/cb_cp.log; exit 1; }
 $V cb_dmw.comp -o spv/cb_dmw.spv > spv/cb_dmw.log || { cat spv/cb_dmw.log; exit 1; }
 $V cb_ic.comp -o spv/cb_ic.spv > spv/cb_ic.log || { cat spv/cb_ic.log; exit 1; }
 $V cb_bc.comp -o spv/cb_bc.spv > spv/cb_bc.log || { cat spv/cb_bc.log; exit 1; }
-$V cb_tc.comp -o spv/cb_tc.spv > spv/cb_tc.log || { cat spv/cb_tc.log; exit 1; }   # (TEST93-TAA) captura do upscaler do jogo
+$V cb_tc.comp -o spv/cb_tc.spv > spv/cb_tc.log || { cat spv/cb_tc.log; exit 1; }   # (TEST93-TAA) capture of the game's upscaler
 $V -DGATE_FULL vg_sync_gmont.comp -o spv/vg_sync_gmont_g.spv > spv/gm_g.log || { cat spv/gm_g.log; exit 1; }
 $V -DNOPV vg_sync_gmont.comp -o spv/vg_sync_gmont_n.spv > spv/gm_n.log || { cat spv/gm_n.log; exit 1; }
 echo spv ok

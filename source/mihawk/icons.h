@@ -8,7 +8,7 @@
 #include "../lsfg/icon_k.h"
 #include "../lsfg/lite_k.h"
 #include "../lsfg/lite2_k.h"
-#include "../lsfg/final_k.h"   /* (TEST90 WP1) kernels "2" of the XRS (tune leve2, final.h): code block XC3 */   /* (TEST86-LITE) mascara do combo + gdec por blocos (lista "Lite + XRS"), bloco de codigo proprio XC2 */
+#include "../lsfg/final_k.h"   /* (TEST90 WP1) kernels "2" of the XRS (tune leve2, final.h): code block XC3 */   /* (TEST86-LITE) combo mask + gdec by blocks (list "Lite + XRS"), own code block XC2 */
 #include "../lsfg/final_k_1440.h"   /* (RC2) the same kernels "2" compiled for a 1440p / 1080p output (xrs/sizes/mkexsz.py) */
 #include "../lsfg/final_k_1080.h"
 #include "../lsfg/meio_k.h"   /* (RC25) meio.h */

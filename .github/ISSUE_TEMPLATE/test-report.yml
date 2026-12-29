@@ -41,7 +41,7 @@ body:
     id: lpz
     attributes:
       label: LPZ Framegen version
-      placeholder: "e.g. v1.1.1"
+      placeholder: "e.g. 2.0.0-1003.6"
     validations:
       required: true
 
@@ -60,7 +60,7 @@ body:
     attributes:
       label: Other payloads or patches loaded
       description: Anything besides kstuff and elfldr (FPS unlockers, 120 Hz patches, etc.).
-      placeholder: "e.g. none / VI-Patch 1.6"
+      placeholder: "e.g. none / Leonida Enhanced Edition 3.3.0"
 
   - type: dropdown
     id: result
@@ -87,6 +87,7 @@ body:
     attributes:
       label: Log files
       description: |
-        If it didn't work, attach these files from your PS5 (copy them with FTP, e.g. FileZilla on port 2121):
-        `/data/lpz/auto.txt`, `/data/lpz/boot3.txt` and `/data/lpz/mihawk.txt`.
-        Drag the files into this box.
+        If it didn't work, open `http://<PS5 IP>:7979/log` on a phone or PC and copy the text here,
+        or attach `/data/lpz/LPZ_LOG.txt` (copy it with FTP, e.g. FileZilla on port 2121).
+        After a crash that restarted the console: `http://<PS5 IP>:7979/log_prev` or `/data/lpz/LPZ_LOG_prev.txt`.
+        With Leonida Enhanced Edition, please add `/data/leonida-ee/payload.log`.

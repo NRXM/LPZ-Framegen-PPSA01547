@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 LPZ - SPDX-License-Identifier: GPL-3.0-or-later */
-/* (TEST93-TAA) kernel da captura do upscaler do jogo (xrs/combo/cb_tc.comp; ps5.sh cb_tc + mktaa.py). Gerado - nao editar.
- * off = 0: o injetor (mihawk/taa_hook.h) sobe o codigo para a area propria e usa o endereco dela. */
+/* (TEST93-TAA) kernel of the capture of the game's upscaler (xrs/combo/cb_tc.comp; ps5.sh cb_tc + mktaa.py). Generated - do not edit.
+ * off = 0: the injector (mihawk/taa_hook.h) puts the code into its own area and uses the address there. */
 #pragma once
 #include "lsfg_types.h"
 static const struct lp_kernel TC_KERNEL = {0, 0x602c0003, 0x8590, 16, 16, 1, 2, 0, 0};   /* cb_tc (3436 bytes) */

@@ -1,6 +1,6 @@
-// (TEST86-LITE) XRS Lite + XRS nas mascaras: o que o XRS tem que montar mesmo sem a mascara do combo marcar (Q = 960x540).
-//  - mapa da pausa com zoom (parado + vg_sync_pan): o gmont tem o caminho do mapa; o Lite so copiava o N+1;
-//  - minimapa girando (EXT[27] = MMAP): o retangulo do gmont [84,648) x [1772,2078) do 4K, com a borda da leitura bilinear do DM.
+// (TEST86-LITE) XRS Lite + XRS in the masks: what XRS has to compose even if the combo mask did not mark it (Q = 960x540).
+//  - zoomed pause map (still + vg_sync_pan): gmont has the path for the map; Lite only copied N+1;
+//  - turning minimap (EXT[27] = MMAP): gmont's rectangle [84,648) x [1772,2078) of 4K, with the border of the bilinear DM read.
 bool lt_xforce(ivec2 q) {
 	int RW = max(int(ext.e[0]), 1), RH = max(int(ext.e[1]), 1);
 	bool still = ext.e[2] < uint(RW * RH) / 4000u || ext.e[6] * 200u > uint(max(RW / 4, 1) * max(RH / 4, 1));

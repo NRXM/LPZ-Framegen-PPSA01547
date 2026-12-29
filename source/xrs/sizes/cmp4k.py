@@ -14,9 +14,9 @@ for path, code, rows in ((os.path.join(L, 'lsfg_pipe_ex.h'), 'EX_CODE', [r[0] fo
     ks, c = load(path, '', code); offs = sorted(o for o, _ in ks) + [len(c)]
     for n in rows:
         o = next((o for o, nn in ks if nn == n), None)
-        if o is None: bad += 1; print("SEM KERNEL", n); continue
+        if o is None: bad += 1; print("NO KERNEL", n); continue
         e = offs[offs.index(o) + 1]
         b = open(os.path.join(D, n + '.bin'), 'rb').read()
         same = c[o:o + len(b)] == b and not any(c[o + len(b):e])
-        if not same: bad += 1; print('DIFERENTE', n, 'novo', len(b), 'vaga', e - o)
-print('kernels', len(kern.EXK) + len(kern.FNK), 'diferentes', bad)
+        if not same: bad += 1; print('DIFFERENT', n, 'new', len(b), 'slot', e - o)
+print('kernels', len(kern.EXK) + len(kern.FNK), 'different', bad)

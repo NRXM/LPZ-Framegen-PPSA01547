@@ -130,8 +130,8 @@ static __attribute__((noinline)) void mh_copy(struct mh_state *s) {
   }
   s->copy_done = s->copy_seq;
 }
-/* (TEST93-TAA) lista de captura do upscaler do jogo (propria, 1 por quadro pedido pela rotina do apply): 4 palavras (IB) antes
- * das listas do XRS, so com folga de sobra na lista do jogo (nunca pede bloco novo). */
+/* (TEST93-TAA) capture list of the game's upscaler (own, 1 per frame requested by the apply routine): 4 words (IB) before
+ * the XRS lists, only with plenty of room in the game's list (never asks for a new block). */
 static __attribute__((noinline)) void mh_taa(struct mh_state *s, struct agc_cb *cb, int idx) {
   uint32_t a = s->taa_arm - 1, *up = cb->up; s->taa_arm = 0;
   if (a >= 16 || idx < 0 || idx > 1 || !s->taa_list || s->rest_hold || !up || !cb->down || up < cb->bottom || up > cb->down || (uint64_t)(cb->down - up) < 64) { s->taa_skip++; return; }

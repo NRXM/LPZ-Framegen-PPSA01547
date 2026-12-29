@@ -8,7 +8,7 @@ export RADV_PERFTEST=cswave32 RADV_FORCE_FAMILY=navi21 VK_ICD_FILENAMES=/usr/sha
 D=""; [ -n "$OW" ] && D="-DOUT_W=$OW -DOUT_H=$OH"
 one() { IFS='|' read -r LAYER N DIR SRC DEF BND PUSH <<< "$1"
   cd "$XRS/$DIR"
-  glslangValidator -V --target-env vulkan1.1 -S comp $D $DEF "$SRC" -o "$OUT/$N.spv" > "$OUT/$N.log" 2>&1 || { cat "$OUT/$N.log"; echo "FALHOU $N"; exit 1; }
+  glslangValidator -V --target-env vulkan1.1 -S comp $D $DEF "$SRC" -o "$OUT/$N.spv" > "$OUT/$N.log" 2>&1 || { cat "$OUT/$N.log"; echo "FAILED $N"; exit 1; }
   [ -n "$SPV_ONLY" ] && return 0
   RADV_DEBUG=shaders MESA_SHADER_CACHE_DISABLE=true python3 $SH/radvc.py "$OUT/$N.spv" $BND $PUSH "" > "$OUT/$N.txt" 2>&1
   python3 $SH/disasm2bin.py "$OUT/$N.txt" "$OUT/$N.bin" > /dev/null

@@ -2,10 +2,10 @@
 import os, re, struct
 H = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(H, 'out')
 DST = os.path.join(H, '..', '..', 'lsfg', 'meio_k.h')
-# nome, push (dwords), grupo local x, y (a ordem = enum FK_*)
+# name, push (dwords), local group x, y (the order = enum FK_*)
 KS = [('mbl3', 2, 8, 8), ('mbl3r', 2, 8, 8), ('lap3', 2, 8, 8), ('cam3a', 2, 128, 1), ('cam3b', 2, 128, 1), ('gdec3', 2, 8, 8), ('gdec4', 2, 8, 8), ('gmont3', 2, 8, 8), ('hudd3', 2, 8, 8)]
 assert all(os.path.exists(os.path.join(OUT, k[0] + '.bin')) for k in KS), 'rode spv.sh + ps5.sh'
-def kinfo(sid):   # o mesmo caminho do mklsfg/p75 (RADV com bytes no texto)
+def kinfo(sid):   # the same way as mklsfg/p75 (RADV with bytes in the text)
     d = open(os.path.join(OUT, sid + '.cache'), 'rb').read(); txt = open(os.path.join(OUT, sid + '.txt')).read()
     assert 'Shader disassembly is not supported' not in txt
     code = open(os.path.join(OUT, sid + '.bin'), 'rb').read(); i = d.find(code[:32]); assert i > 0
@@ -47,8 +47,8 @@ def block(KS):
     return code, rows, hip
 code, rows, hip = block(KS)
 s = ['/* Copyright (C) 2026 LPZ - SPDX-License-Identifier: GPL-3.0-or-later */',
-     '/* XRS kernels of "meio_leve" (RC25): xrs/meio (build.sh + mkmeio.py). Gerado - nao editar.',
-     ' * off = deslocamento dentro de MK_CODE (o injetor soma onde o bloco vai, meio.h). */',
+     '/* XRS kernels of "meio_leve" (RC25): xrs/meio (build.sh + mkmeio.py). Generated - do not edit.',
+     ' * off = offset inside MK_CODE (the injector adds where the block goes, meio.h). */',
      '#pragma once', '#include "lsfg_types.h"',
      'enum { ' + ', '.join('MK_' + n.upper() for n, *_ in KS) + ', MK_NK };',
      'static const char *const MK_NAMES[MK_NK] = {' + ', '.join('"%s"' % n for n, *_ in KS) + '};',

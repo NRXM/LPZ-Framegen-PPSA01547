@@ -1,5 +1,5 @@
 #!/bin/bash
-# LPZ Lossless Builder: compila o psbc (Mesa embutido) para WebAssembly e liga o lpz_psbc_wasm.c. Roda no WSL.
+# LPZ Lossless Builder: compiles psbc (embedded Mesa) to WebAssembly and links lpz_psbc_wasm.c. Runs in WSL.
 set -e; P="${LPZ_PACKER:-$(cd "$(dirname "$0")" && pwd)}"; mkdir -p "$P/web"
 source ~/emsdk/emsdk_env.sh > /dev/null 2>&1
 cd ~/lpzb
@@ -8,9 +8,9 @@ if [ ! -d psbc_wasm ]; then
   find psbc_wasm -name '*.o' -delete; rm -f psbc_wasm/libpsbc.a psbc_wasm/opengnm-psbc
 fi
 cd psbc_wasm
-python3 "$P/patch_psbc_wasm.py"   # ajustes de sistema operacional para o alvo web
+python3 "$P/patch_psbc_wasm.py"   # operating system adjustments for the web target
 sed -e 's/^CC=.*/CC=emcc/' -e 's/^CXX=.*/CXX=em++/' -e 's/^LD=.*/LD=em++/' -e 's/^AR=.*/AR=emar/' \
-    -e 's/ -g -fPIC / /g' -e 's/^LDFLAGS=.*/LDFLAGS=-lm/' -e 's/-D_GNU_SOURCE/-D_GNU_SOURCE -D__linux__=1/' config.mak > config.wasm.mak   # o Mesa trata o alvo web como Linux (o Emscripten imita a libc do Linux)
+    -e 's/ -g -fPIC / /g' -e 's/^LDFLAGS=.*/LDFLAGS=-lm/' -e 's/-D_GNU_SOURCE/-D_GNU_SOURCE -D__linux__=1/' config.mak > config.wasm.mak   # Mesa treats the web target like Linux (Emscripten imitates the Linux libc)
 make -j"$(nproc)" CONFIG=config.wasm.mak libpsbc.a > /tmp/psbc_wasm_build.log 2>&1 || { echo BUILD_FAIL; grep ' error' /tmp/psbc_wasm_build.log | cut -c1-200 | sort | uniq -c | sort -rn | head -14; exit 1; }
 ls -la libpsbc.a
 emcc -O2 $(grep '^SHARED_FLAGS=' config.wasm.mak | sed 's/^SHARED_FLAGS=//') "$P/lpz_psbc_wasm.c" libpsbc.a -lm \

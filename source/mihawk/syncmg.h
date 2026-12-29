@@ -7,7 +7,7 @@
  *  - 40 network passes (cap 2: down, pool, prep, conv, update, final_C, rcas) -> mid list, same kernels, bindings, fixed push
  *    constants and dispatch; the generated frame -3 becomes -4 (the G of the pair). final_C keeps its own 4K image and rcas.
  *  - 7 Guard passes (vg_clear, vg_ext, vg_maska/b/c, vg_guard, vg_blur) -> mid list after rcas, same bindings; the Guard kernel
- *    is the one the standalone uploads ("Guard: novo", guard_k.h, lsg_hud on in word 12). Previous depth = its OWN image 32,
+ *    is the one the standalone uploads ("Guard: new", guard_k.h, lsg_hud on in word 12). Previous depth = its OWN image 32,
  *    saved by vg_savedp at the end of the real list, as in the standalone (the mid list of N+1 runs before its real list, so
  *    at the next Guard it holds the depth of N, as at the standalone's next frame).
  *  - 6 captures (cap 1, armed only) -> real list, reading -4 (the frame the mid list just made).

@@ -1,18 +1,18 @@
 #version 450
 #extension GL_EXT_samplerless_texture_functions : require
-// LPZ 2.x (TEST93-TAA) CAPTURA DO UPSCALER DO JOGO - lista propria (mihawk/taa_hook.h), fora das listas do XRS.
-// Um despacho por quadro capturado (push k = numero do quadro, idx = buffer de tela do jogo). Grava LINEAR (sem tiling) no
-// slot k % n (n slots nas 3 areas livres do pipe do XRS, as da bancada), so se o slot estiver livre (CTL[16 + slot] == 0;
-// a CPU zera depois de ler). Slot ocupado = a CPU nao acompanhou: CTL[15] = k + 1 e nada e gravado.
-// Slot: cabecalho (64 uint) | final 4K com HUD: CW*CW uint R10G10B10 (bits 0-9 R, 10-19 G, 20-29 B) | saida do TAA: CW*CW x 2 uint
-// (4 half RGBA) | cor de render: nw*nh x 2 uint (4 half RGBA) | profundidade: nw*nh float32 cru | vetores: nw*nh uint (2 half x, y)
+// LPZ 2.x (TEST93-TAA) CAPTURE OF THE GAME'S UPSCALER - own list (mihawk/taa_hook.h), outside the XRS lists.
+// One dispatch per captured frame (push k = number of the frame, idx = screen buffer of the game). Writes LINEAR (no tiling) to
+// slot k % n (n slots in the 3 free areas of the XRS pipe, those of the bench), only if the slot is free (CTL[16 + slot] == 0;
+// the CPU zeroes it after reading). Slot in use = the CPU did not keep up: CTL[15] = k + 1 and nothing is written.
+// Slot: header (64 uint) | final 4K with HUD: CW*CW uint R10G10B10 (bits 0-9 R, 10-19 G, 20-29 B) | TAA output: CW*CW x 2 uint
+// (4 half RGBA) | render color: nw*nh x 2 uint (4 half RGBA) | depth: nw*nh raw float32 | vectors: nw*nh uint (2 half x, y)
 layout(local_size_x = 16, local_size_y = 16) in;
-layout(binding = 0) uniform texture2D cort;    // cor de render (entrada do upscaler)
-layout(binding = 1) uniform texture2D dpt;     // profundidade (entrada)
-layout(binding = 2) uniform texture2D mvt;     // vetores (entrada)
-layout(binding = 3) uniform texture2D taat;    // saida do TAA deste quadro
-layout(binding = 4) uniform texture2D fin0;    // buffer de tela 0 do jogo (imagem final com HUD)
-layout(binding = 5) uniform texture2D fin1;    // buffer de tela 1
+layout(binding = 0) uniform texture2D cort;    // render color (input of the upscaler)
+layout(binding = 1) uniform texture2D dpt;     // depth (input)
+layout(binding = 2) uniform texture2D mvt;     // vectors (input)
+layout(binding = 3) uniform texture2D taat;    // TAA output of this frame
+layout(binding = 4) uniform texture2D fin0;    // screen buffer 0 of the game (final image with HUD)
+layout(binding = 5) uniform texture2D fin1;    // screen buffer 1
 layout(std430, binding = 6) coherent buffer CTLB { uint e[]; } ctl;
 layout(std430, binding = 7) writeonly buffer S0 { uint v[]; } s0;
 layout(std430, binding = 8) writeonly buffer S1 { uint v[]; } s1;
@@ -56,6 +56,6 @@ void main() {
 			OFI * 4u, OT * 4u, OC * 4u, OD * 4u, OV * 4u, (OV + Q) * 4u, slot);
 		for (int h = 0; h < 24; h++) put(a, b + uint(h), H[h]); }
 	memoryBarrierBuffer(); barrier();
-	if (t == 0u) { uint d = atomicAdd(ctl.e[32u + slot], 1u);   // o ultimo grupo deste quadro fecha o slot
+	if (t == 0u) { uint d = atomicAdd(ctl.e[32u + slot], 1u);   // the last group of this frame closes the slot
 		if (d + 1u == ng) { atomicExchange(ctl.e[32u + slot], 0u); memoryBarrierBuffer(); atomicExchange(ctl.e[16u + slot], pc.k + 1u); } }
 }

@@ -1,5 +1,5 @@
 #version 450
-// LPZ Framegen: quadro 4K do jogo reduzido para 1600x900 (vizinho mais proximo), para a bancada no PC.
+// LPZ Framegen: 4K game frame reduced to 1600x900 (nearest neighbor), for the bench on the PC.
 // (-DOUT_W=2560 -DOUT_H=1440: from a 1440p swapchain)
 #ifndef OUT_W   // output (the game's display buffers); -DOUT_W=2560 -DOUT_H=1440 for a 1440p swapchain
 #define OUT_W 3840

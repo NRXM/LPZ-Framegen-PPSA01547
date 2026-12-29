@@ -1,5 +1,5 @@
-﻿# Menoli: gera a fonte do menu (16x32, 8 bits de cobertura por pixel) a partir da Consolas do Windows.
-# Glifos: ASCII 32..126 e Latin-1 160..255 (acentos do portugues). Saida: font.bin (192 glifos x 512 bytes).
+﻿# Menoli: makes the menu font (16x32, 8 bits of coverage per pixel) from the Consolas font of Windows.
+# Glyphs: ASCII 32..126 and Latin-1 160..255 (accented letters). Output: font.bin (192 glyphs x 512 bytes).
 Add-Type -AssemblyName System.Drawing
 $W = 16; $H = 32
 $codes = @(32..127) + @(160..255)
@@ -21,4 +21,4 @@ foreach ($c in $codes) {
   $i++
 }
 [System.IO.File]::WriteAllBytes((Join-Path $PSScriptRoot "font.bin"), $out)
-Write-Output ("glifos " + $codes.Count + " bytes " + $out.Length)
+Write-Output ("glyphs " + $codes.Count + " bytes " + $out.Length)

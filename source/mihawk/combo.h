@@ -50,7 +50,7 @@ static uint32_t g_cb_npl, g_cb_nmid, g_cb_nimg, g_cb_zb;
  * requested frame (EXT 104 != EXT 105); 8 copies + 1 disarm pass in the mid list (they exit at once on the other frames). */
 #define CB_CAPI {0, 0x90000, 512, 270, 56, 0}
 #define CB_NCAPP 10
-#define CB_NCAP 9   /* (TEST80) + w_fim: o w de novo no fim da lista (se mudou, alguem pisa nele depois do cb_f2) */
+#define CB_NCAP 9   /* (TEST80) + w_fim: w again at the end of the list (if it changed, something overwrites it after cb_f2) */
 #define CB_EXT_CAPREQ 104
 #define CB_EXT_CAPDONE 105
 static const char *const CB_CAPN[CB_NCAP] = {"n", "n1", "l", "v", "z", "w", "h_gmont", "h_final", "w_fim"};   /* v: V xy 16 bits (v*32+32768); z: float bits */
@@ -190,9 +190,9 @@ static int cb_build(void) {
   static const struct lp_image CIM[CI_NUM] = {
     {0, 0x200000, 960, 540, 56, 0}, {0, 0x200000, 960, 540, 56, 0}, {0, 0x200000, 960, 540, 56, 0},   /* N, N1, L: rgba8 linear */
     {0, 0x400000, 960, 540, 71, 0}, {0, 0x200000, 960, 540, 22, 0}, {0, 0xc0000, 960, 540, 1, 27},     /* VC rgba16f, Z r32f, hud r8 */
-    {0, 0x400000, 960, 540, 71, 0}, {0, 0xc0000, 960, 540, 1, 27},                                     /* M0 rgba16f, P r8 (bits da morfologia) */
-    {0, 0xc0000, 960, 540, 1, 27}, {0, 0x10000, 4108, 1, 22, 0},                                       /* W r8; ZB: histograma do Z + zmed (persistente) */
-    {0, 0xc0000, 960, 540, 1, 27},                                                                     /* HOLD r8 (persistente) */
+    {0, 0x400000, 960, 540, 71, 0}, {0, 0xc0000, 960, 540, 1, 27},                                     /* M0 rgba16f, P r8 (bits of the morphology) */
+    {0, 0xc0000, 960, 540, 1, 27}, {0, 0x10000, 4108, 1, 22, 0},                                       /* W r8; ZB: histogram of Z + zmed (persistent) */
+    {0, 0xc0000, 960, 540, 1, 27},                                                                     /* HOLD r8 (persistent) */
     CB_CAPI, CB_CAPI, CB_CAPI, CB_CAPI, CB_CAPI, CB_CAPI, CB_CAPI, CB_CAPI, CB_CAPI };                           /* capture: 480x270 used, rgba8 linear, pitch 512 */
   /* (RC12) the Guard section of the MG pipe: the 5 passes before its vg_guard */
   const struct lp_pipe *GP = &MG; int gq = -1, ngp = 0;
@@ -376,7 +376,7 @@ static int cb_build(void) {
   EXL.kernels = g_xk; EXL.images = g_xi; EXL.passes = g_xp; EXL.consts = g_xcon;
   EXL.nkernels = gk0 + (uint32_t)ngp; EXL.nimages = ni; EXL.npasses = n;
   EXL.off_tables = X->off_images + CB_FIX.a;
-  if (mg) { EXL.init = L->init; EXL.init_len = L->init_len; EXL.init_img = imap[L->init_img]; }   /* the weights: uploaded with the pipe (lp upload "pesos") */
+  if (mg) { EXL.init = L->init; EXL.init_len = L->init_len; EXL.init_img = imap[L->init_img]; }   /* the weights: uploaded with the pipe (lp upload "weights") */
   if (scr_need) { EXL.off_scratch = X->off_images + scr_off; EXL.scr_waves = L->scr_waves; EXL.scr_wave = L->scr_wave; }   /* the list then saves/sets/restores COMPUTE_TMPRING_SIZE (lp_build_stream) */
   g_cb_npl = (uint32_t)nk; g_cb_nmid = 0; for (uint32_t i = 0; i < n; i++) if (g_xp[i].mode == 10) g_cb_nmid++; g_cb_nimg = nli;
   snprintf(g_combo_map, sizeof g_combo_map, "history %u images up to %#x (region %u), temporary %u images peak %#x..%#x (%.2f MiB of %.2f), %u in the capture area, rest of KEY up to %#x, tables %#lx (%lu KiB), extra code %#x (%u bytes: combo %u + pack %u), w %#x, spill %#x (%u KiB), %u psbc kernels",

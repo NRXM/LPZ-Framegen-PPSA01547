@@ -1,20 +1,20 @@
-"""(LPZ 2.0 TEST81-LITE) Gera lsfg/lite_k.h com os kernels do XRS Lite (xrs/lite/lt_*.comp; spv.sh + ps5.sh) - copia do mkicon.py.
-uso: python -I mklite.py"""
+"""(LPZ 2.0 TEST81-LITE) Generates lsfg/lite_k.h with the kernels of XRS Lite (xrs/lite/lt_*.comp; spv.sh + ps5.sh) - copy of mkicon.py.
+usage: python -I mklite.py"""
 import os, re, struct
 H = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(H, 'out')
 DST = os.path.join(H, '..', '..', 'lsfg', 'lite_k.h')
-# nome, push (dwords), grupo local x, y (a ordem = enum LTK_*)
+# name, push (dwords), local group x, y (the order = enum LTK_*)
 G = lambda n: (32, 1) if n == 'lt_cj' else (16, 16) if n in ('cb_f1', 'cb_f2') else (8, 8)
 # (TEST86-LITE) lt_clr + lt_nq -> lt_cn
 KS = [(n, 2) + G(n) for n in ['lt_cn', 'lt_cj', 'lt_cq', 'lt_hm', 'lt_splat', 'lt_vec', 'lt_tile',
       'lt_jfa16', 'lt_jfa8', 'lt_jfa4', 'lt_jfa2', 'lt_jfa1', 'lt_lw', 'lt_fill', 'lt_comp']]
-# (TEST86-LITE) lista "Lite + XRS" (lite_xrs 1): mascara do combo (mesmos binarios do combo_k.h, menos cb_in -DLT_NN e cb_a -DLITE_F),
-# blocos (lt_tm), gdec do EX por blocos, w no DM (lt_dmw), EXT 103 de volta a 0 (lt_rst). Codigo em bloco proprio (lite2_k.h, MH_OFF_DBL_TABLES)
+# (TEST86-LITE) list "Lite + XRS" (lite_xrs 1): combo mask (same binaries as combo_k.h, except cb_in -DLT_NN and cb_a -DLITE_F),
+# blocks (lt_tm), EX's gdec by blocks, w in DM (lt_dmw), EXT 103 back to 0 (lt_rst). Code in a block of its own (lite2_k.h, MH_OFF_DBL_TABLES)
 KS2 = [(n, 0 if n in ('cb_zh', 'cb_zm', 'cb_a_l', 'cb_f1', 'cb_f2') else 2) + G(n) for n in
        ['cb_in_n', 'cb_zh', 'cb_zm', 'cb_a_l', 'cb_f1', 'cb_f2', 'lt_tm', 'lt_gdec_tm', 'lt_dmw', 'lt_rst']]
 DST2 = os.path.join(H, '..', '..', 'lsfg', 'lite2_k.h')
 
-def kinfo(sid):   # o mesmo caminho do mklsfg/p75 (RADV com bytes no texto)
+def kinfo(sid):   # the same way as mklsfg/p75 (RADV with bytes in the text)
     d = open(os.path.join(OUT, sid + '.cache'), 'rb').read(); txt = open(os.path.join(OUT, sid + '.txt')).read()
     assert 'Shader disassembly is not supported' not in txt
     code = open(os.path.join(OUT, sid + '.bin'), 'rb').read(); i = d.find(code[:32]); assert i > 0
@@ -57,8 +57,8 @@ def block(KS):
 for KK, dst, P, E in ((KS, DST, 'LT', 'LTK_'), (KS2, DST2, 'LT2', 'LT2K_')):
     code, rows, hip = block(KK)
     s = ['/* Copyright (C) 2026 LPZ - SPDX-License-Identifier: GPL-3.0-or-later */',
-         '/* XRS Lite (TEST81-LITE, TEST86-LITE): kernels (xrs/lite; spv.sh + ps5.sh + mklite.py). Gerado - nao editar.',
-         ' * off = deslocamento dentro de %s_CODE (o injetor soma onde o bloco vai, lite.h). */' % P,
+         '/* XRS Lite (TEST81-LITE, TEST86-LITE): kernels (xrs/lite; spv.sh + ps5.sh + mklite.py). Generated - do not edit.',
+         ' * off = offset inside %s_CODE (the injector adds where the block goes, lite.h). */' % P,
          '#pragma once', '#include "lsfg_types.h"',
          'enum { ' + ', '.join(E + n.split('_', 1)[1].upper() for n, *_ in KK) + ', %s_NK };' % P,
          'static const char *const %s_NAMES[%s_NK] = {' % (P, P) + ', '.join('"%s"' % n for n, *_ in KK) + '};',

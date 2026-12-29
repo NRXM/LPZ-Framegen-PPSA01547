@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 LPZ - SPDX-License-Identifier: GPL-3.0-or-later */
-/* XRS kernels "2" (TEST90 WP1, tune leve2): xrs/final (spv.sh + ps5.sh + mkfinal.py). Gerado - nao editar.
- * off = deslocamento dentro de FN_CODE (o injetor soma onde o bloco vai, final.h). */
+/* XRS kernels "2" (TEST90 WP1, tune leve2): xrs/final (spv.sh + ps5.sh + mkfinal.py). Generated - do not edit.
+ * off = offset inside FN_CODE (the injector adds where the block goes, final.h). */
 #pragma once
 #include "lsfg_types.h"
 enum { FK_GDEC2, FK_LAP2, FK_CAM2, FK_LWA2, FK_LWB2, FK_MBL2, FK_MBL2R, FN_NK };

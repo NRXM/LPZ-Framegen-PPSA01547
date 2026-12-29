@@ -1,10 +1,10 @@
 #version 450
 #extension GL_EXT_samplerless_texture_functions : require
-// (TEST79) LPZ 2.x COMBO - captura do combo (diagnostico). So escreve no quadro pedido: o injetor poe um numero novo no EXT 104;
-// enquanto EXT 105 != EXT 104 cada passe copia a sua imagem em 480x270 (rgba8 linear, passo de 512 px) para uma area so dela;
-// o passe "desarma" (modo 9, 1 grupo, depois de todos) grava EXT 105 = EXT 104 e os quadros seguintes nao escrevem nada.
-// modo (push 0): 1 cor (N, N1, L, quadro gerado), 2 peso w (r8), 3 vetor do jogo V (xy em 16 bits: v * 32 + 32768, r g = x, b a = y),
-// 4 profundidade Z (bits do float, r = byte 0 ... a = byte 3), 9 desarma.
+// (TEST79) LPZ 2.x COMBO - combo capture (diagnostics). Only writes in the requested frame: the injector puts a new number in EXT 104;
+// while EXT 105 != EXT 104 each pass copies its image in 480x270 (rgba8 linear, pitch of 512 px) to an area of its own;
+// the "disarm" pass (mode 9, 1 group, after all) writes EXT 105 = EXT 104 and the next frames write nothing.
+// mode (push 0): 1 color (N, N1, L, generated frame), 2 weight w (r8), 3 game vector V (xy in 16 bits: v * 32 + 32768, r g = x, b a = y),
+// 4 depth Z (bits of the float, r = byte 0 ... a = byte 3), 9 disarm.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(push_constant) uniform Params { int MODE, UNUSED; } pc;
 layout(std430, binding = 0) buffer EXT { uint e[]; } ext;
@@ -18,7 +18,7 @@ void main() {
 	if (pc.MODE == 9) { if (p == ivec2(0)) ext.e[105] = tok; return; }
 	if (any(greaterThanEqual(p, C))) return;
 	ivec2 sz = textureSize(tS, 0);
-	ivec2 s = clamp(ivec2((vec2(p) + 0.5) * vec2(sz) / vec2(C)), ivec2(0), sz - 1);   // ponto central (sem filtro: valor exato)
+	ivec2 s = clamp(ivec2((vec2(p) + 0.5) * vec2(sz) / vec2(C)), ivec2(0), sz - 1);   // center point (no filter: exact value)
 	vec4 v = texelFetch(tS, s, 0), o;
 	if (pc.MODE == 2) o = vec4(v.rrr, 1.0);
 	else if (pc.MODE == 3) { uvec2 q = uvec2(clamp(v.xy * 32.0 + 32768.0, 0.0, 65535.0));

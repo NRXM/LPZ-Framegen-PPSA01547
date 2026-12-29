@@ -1,5 +1,5 @@
 #version 450
-// LPZ 2.x COMBO (TEST78) - mediana do Z da semente (cb_zh): zmed (float, 0 = sem carro proprio: menos de 200 px) e zera o histograma.
+// LPZ 2.x COMBO (TEST78) - median of the seed's Z (cb_zh): zmed (float, 0 = no own car: less than 200 px) and zeroes the histogram.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(std430, binding = 0) buffer ZB { uint h[1024]; uint cnt; uint zmed; uint nseed; } zb;
 shared float zm;
@@ -10,7 +10,7 @@ void main() {
 		if (n >= 200u && n <= 960u * 540u) {
 			uint half_ = n / 2u, acc = 0u; int b = 0;
 			for (; b < 1023; b++) { if (acc + zb.h[b] > half_) break; acc += zb.h[b]; }
-			float fr = (float(half_ - acc) + 0.5) / float(max(zb.h[b], 1u));   // dentro da faixa: interpolado (valores espalhados por igual)
+			float fr = (float(half_ - acc) + 0.5) / float(max(zb.h[b], 1u));   // inside the bin: interpolated (values spread evenly)
 			z = exp2((float(b) + clamp(fr, 0.0, 1.0)) / 64.0 - 16.0);
 		}
 		zb.zmed = floatBitsToUint(z); zb.nseed = n; zb.cnt = 0u;

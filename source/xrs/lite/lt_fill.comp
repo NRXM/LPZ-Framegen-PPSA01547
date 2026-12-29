@@ -36,7 +36,7 @@ void main() {
 		float bn = -1.0; ivec2 qn = q; int c = 0;
 		for (int j = 0; j < 9; j++) { ivec2 r = q + ivec2(j % 3 - 1, j / 3 - 1); float t = zq(r); if (t >= 0.0) { c++; if (t > bn) { bn = t; qn = r; } } }
 		if (c >= 5) { z = bn; v = texelFetch(vmt, qn, 0).xy; }
-		else { v = texelFetch(ct, q, 0).xy; float bf = 9.0;          // desoclusao: camera; profundidade do fundo por perto
+		else { v = texelFetch(ct, q, 0).xy; float bf = 9.0;          // disocclusion: camera; depth of the background nearby
 			for (int j = 0; j < 8; j++) { float t = zq(q + ivec2(round(vec2(cos(float(j) * 0.785398), sin(float(j) * 0.785398)) * 12.0))); if (t >= 0.0) bf = min(bf, t); }
 			z = bf < 8.0 ? bf : 0.0; }
 	}
@@ -54,7 +54,7 @@ void main() {
 	bool fa = any(lessThan(pa, vec2(0))) || any(greaterThan(pa, vec2(QS) - 1.0)), fb = any(lessThan(pb, vec2(0))) || any(greaterThan(pb, vec2(QS) - 1.0));
 	if (fa && !fb && !ob) wb = 1.0; if (fb && !fa && !oa) wb = 0.0;
 	if (length(v) < 0.35) wb = 1.0;
-	// luz do carro
+	// light of the car
 	float g = 1.0; vec2 s = texelFetch(sdt, q / 8, 0).xy;
 	if (s.x >= 0.0) { vec4 T = texelFetch(tlt, ivec2(s), 0); float dd = length((s - vec2(q / 8)) * 8.0);
 		vec2 cv = texelFetch(ct, q, 0).xy; bool chao = float(q.y) > s.y * 8.0 + 4.0 && length(v - cv) < 3.0 && length(texelFetch(mvt, ivec2((vec2(q) + 0.5) * RS / vec2(QS)), 0).xy * MV2Q - cv) < 2.0;
@@ -62,18 +62,18 @@ void main() {
 		if (wv > 0.0) { vec2 vc = T.xy;
 			vec4 LA = textureLod(sampler2D(lwt, samp), uvq(c + 0.5 * vc), 0.0), LB = textureLod(sampler2D(lwt, samp), uvq(c - 0.5 * vc), 0.0);
 			vec4 LC = textureLod(sampler2D(lwt, samp), uvq(pa), 0.0), LD = textureLod(sampler2D(lwt, samp), uvq(pb), 0.0);
-			if (min(min(LA.z, LB.z), min(LC.z, LD.z)) < 0.25) wv = 0.0;          // pouco chao na media: nao mexe
+			if (min(min(LA.z, LB.z), min(LC.z, LD.z)) < 0.25) wv = 0.0;          // little ground in the average: leave it alone
 			float tN = LA.x / max(LA.z, 1e-3), tN1 = LB.y / max(LB.z, 1e-3), bN = LC.x / max(LC.z, 1e-3), bN1 = LD.y / max(LD.z, 1e-3);
 			float gg = clamp((0.5 * (tN + tN1) + 0.02) / (0.5 * (bN + bN1) + 0.02), 0.35, 2.5);
 			g = 1.0 + wv * clamp((abs(gg - 1.0) - 0.04) / 0.08, 0.0, 1.0) * (gg - 1.0); } }
-	if ((ext.e[112] & 1u) != 0u) {	// luz parada na tela sobre chao que anda (porte do vg_sync_lap, longe 1 e 3): no lugar a luz larga e a mesma em N e N+1,
-		// o conteudo trazido pelo vetor vem de outra luz e as duas fontes discordam -> media N/N+1 no lugar
+	if ((ext.e[112] & 1u) != 0u) {	// light still on the screen over moving ground (port of vg_sync_lap, longe 1 and 3): in place the wide light is the same in N and N+1,
+		// the content brought by the vector comes from another light and the two sources disagree -> average N/N+1 in place
 		float lgt = 0.0; bool den = all(greaterThanEqual(pa, vec2(0))) && all(lessThan(pa, vec2(QS))) && all(greaterThanEqual(pb, vec2(0))) && all(lessThan(pb, vec2(QS)));
 		if (dot(v, v) > 2.25 && den) {
 			vec4 LH = textureLod(sampler2D(lwt, samp), uvq(c), 0.0);
 			if (LH.z > 0.2) { vec2 lh = LH.xy / LH.z; float av = 0.5 * (lh.x + lh.y);
 				float ag = clamp(1.0 - (abs(lh.x - lh.y) / (av + 0.02) - 0.06) / 0.04, 0.0, 1.0);
-				if (ag < 1.0 && dot(v, v) > 64.0) {   // longe 3: mesma luz quase no lugar (+-12 px), so com chao rapido
+				if (ag < 1.0 && dot(v, v) > 64.0) {   // longe 3: same light almost in place (+-12 px), only with fast ground
 					vec2 lo = lh, hi = lh;
 					for (int k = 0; k < 4; k++) { vec2 o = vec2(k == 0 ? 12.0 : k == 1 ? -12.0 : 0.0, k == 2 ? 12.0 : k == 3 ? -12.0 : 0.0);
 						vec4 L4 = textureLod(sampler2D(lwt, samp), uvq(c + o), 0.0); vec2 l4 = L4.xy / max(L4.z, 1e-3); lo = min(lo, l4); hi = max(hi, l4); }
@@ -89,6 +89,6 @@ void main() {
 							lgt *= zi > 1e-5 ? clamp(1.0 - (abs(zA - zi) / zi - 0.08) / 0.08, 0.0, 1.0) * clamp(1.0 - (abs(zb - zi) / zi - 0.08) / 0.08, 0.0, 1.0) : 0.0; } } } } }
 		if (lgt > 0.0) { v *= 1.0 - lgt; wb = mix(wb, 0.5, lgt); g = mix(g, 1.0, lgt); }
 	}
-	vec2 cq = texelFetch(ct, q, 0).xy; bool mexe = length(v - cq) > max(3.0, 0.5 * length(cq)) && length(v) > 3.0;   // anda sozinho (como o mbl: relativo a camera)
+	vec2 cq = texelFetch(ct, q, 0).xy; bool mexe = length(v - cq) > max(3.0, 0.5 * length(cq)) && length(v) > 3.0;   // moves by itself (like mbl: relative to the camera)
 	imageStore(dm, q, vec4(v, wb, g)); imageStore(zqo, q, vec4(mexe ? -max(z, 1e-6) : z));
 }

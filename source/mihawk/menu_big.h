@@ -69,7 +69,7 @@ static int g_cbm_bad, g_cbm_crash; static char g_cbm_why[120];   /* combo (combo
 static float g_optc[B_NIDS];   /* cost of each option (ms when on) */
 static int g_bpause = 1;   /* "Pause game" (config menu_pausa) */
 static int g_carga = 0;   /* (RC18) "Adaptive load" (config carga_auto, default Off): main.c carga_tick */
-static int g_carreg = 1;   /* (RC18) "XRS loading screen" (config carregamento): 0 = no loading indicator (the veil is the same) */
+static int g_carreg = 1;   /* (RC18) "XRS loading screen" (config key carregamento): 0 = no loading indicator (the veil is the same) */
 static int g_ovpos = 1;   /* counter corner: 0 top centre, 1 top left (default), 2 top right */
 static int g_bconfirm, g_bmid_ok; static float g_bmid_ms = -1;   /* counter 0 Off 1 FPS 2 Summary 3 Debug; restore box; measured mid-frame cost */
 static int g_btab, g_badv, g_bfocus = 1, g_bdirty, g_paused_us;
@@ -274,7 +274,7 @@ static uint64_t code_span(void) { uint64_t n = 1; for (int i = 0; i < CODE_NF; i
 static const int CODE_ENG[4] = {8, 6, 7, 0};   /* XRS, Lossless, MihawkGen, Off */
 static uint32_t code_chk(uint64_t v) { v ^= v >> 17; v *= 0x9E3779B97F4A7C15ULL; v ^= v >> 29; return (uint32_t)((v ^ (v >> 40) ^ 0x15u) % 32u); }
 static uint32_t code_chk_old(uint32_t v) { return ((v ^ (v >> 5) ^ (v >> 10) ^ (v >> 15) ^ 0x15u) * 11u + (v % 29u)) % 32u; }   /* the 5-letter code */
-static int code_sync_of(int e) { return e == 7 ? g_mgs_on : e == 6 ? g_lss_on : g_set.fila != 3; }   /* XRS (and Off): latency reduction (fila 2) */
+static int code_sync_of(int e) { return e == 7 ? g_mgs_on : e == 6 ? g_lss_on : g_set.fila != 3; }   /* XRS (and Off): latency reduction (queue 2) */
 static void code_fields(int *f) {
   int e = eng_shown(); f[0] = 0; for (int i = 0; i < 4; i++) if (CODE_ENG[i] == e) f[0] = i;
   f[1] = code_sync_of(e) != 0; f[2] = g_set.res % NRES; f[3] = g_res_dyn != 0; f[4] = g_set.sharp % NSHARP; f[7] = g_set.blur != 0;
@@ -355,7 +355,7 @@ static void big_value(int id, const char **val, const char **extra, int *dim) {
   switch (id) {
   case B_HDR: *val = g_hdr_now ? "On" : "Off"; *dim = 1; break;
   case B_SYNC: { int e = eng_shown();   /* (RC14) */
-    if (e == 8) *val = g_set.fila == 3 ? "Off" : "On";   /* (RC17) on XRS it is the old Latency reduction (fila 2 / 3) */
+    if (e == 8) *val = g_set.fila == 3 ? "Off" : "On";   /* (RC17) on XRS it is the old Latency reduction (queue 2 / 3) */
     else if (e == 7 || e == 6) { *val = (e == 7 ? g_mgs_on : g_lss_on) ? "On" : "Off"; *extra = !sy_out4k() ? "4K output only" : g_eng_pend >= 0 ? "with the engine" : "new"; if (!sy_out4k()) *dim = 1; }
     else { *val = "Off"; *dim = 1; } } break;
   case B_LAT: *val = g_set.fila == 3 ? "Off" : "On"; break;

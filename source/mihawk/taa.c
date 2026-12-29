@@ -1,12 +1,12 @@
 /* Copyright (C) 2026 LPZ - SPDX-License-Identifier: GPL-3.0-or-later */
-/* (TEST93-TAA) Rotina de PASSAGEM no "apply" do upscaler do jogo (posicao 13 da vtable), injetada no enchimento do segmento RO
- * do jogo (como o sub.c). So le e repassa os 6 argumentos; nada do jogo e alterado. Independente de posicao, sem SSE (os
- * registradores xmm chegam intactos ao original), sem dados proprios: o estado fica em stg + MH_TAA_DATA (struct taa_area).
- * Fatos do upscaler: ViceFX / ps5-mvfg (GPL) - ver o cabecalho de taa.h. Nenhum codigo copiado.
+/* (TEST93-TAA) PASS-THROUGH routine in "apply" of the game's upscaler (slot 13 of the vtable), injected into the padding of the game's
+ * RO segment (like sub.c). It only reads and passes the 6 arguments on; nothing of the game is changed. Position independent, no SSE (the
+ * xmm registers reach the original intact), no data of its own: the state is in stg + MH_TAA_DATA (struct taa_area).
+ * Facts about the upscaler: ViceFX / ps5-mvfg (GPL) - see the header of taa.h. No code copied.
  *
- * Seguranca: o original e chamado por endereco FIXO (TAA_ORIG), entao a rotina repassa mesmo sem a area (frame gen parada,
- * stg liberado, area desligada). Ponteiros do jogo NAO sao seguidos aqui: so c[0..21], b+0x40..+0x1cf e a[0..6], que o proprio
- * apply le/escreve. Os descritores das imagens vem de uma tabela que o injetor resolveu de fora (com a memoria conferida). */
+ * Safety: the original is called by a FIXED address (TAA_ORIG), so the routine passes on even without the area (frame gen stopped,
+ * stg released, area off). Pointers of the game are NOT followed here: only c[0..21], b+0x40..+0x1cf and a[0..6], which
+ * apply itself reads/writes. The descriptors of the images come from a table that the injector resolved from outside (with the memory checked). */
 #include "state.h"
 #include "taa.h"
 typedef uint64_t (*fn6_t)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
@@ -44,7 +44,7 @@ uint64_t taa_apply(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, u
 #pragma clang loop unroll(disable)
     for (int i = 0; i < 16; i++) R->bt[i] = bw[i]; }
   R->armed = 0; R->miss = 0;
-  if (!A->mem_done) {   /* memoria livre do processo do jogo, uma vez */
+  if (!A->mem_done) {   /* free memory of the game process, once */
     A->mem_done = 1;
     if (A->fn_dmsize) A->dm_pool = ((fn_dmsize_t)A->fn_dmsize)();
     if (A->fn_avail_dm && A->dm_pool) { int64_t at = 0; uint64_t sz = 0; A->rc_dm = ((fn_avdm_t)A->fn_avail_dm)(0, (int64_t)A->dm_pool, 0x4000, &at, &sz); A->dm_free = sz; A->dm_free_at = (uint64_t)at; }

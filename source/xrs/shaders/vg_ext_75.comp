@@ -2,18 +2,18 @@
 #extension GL_GOOGLE_include_directive : require
 #extension GL_KHR_shader_subgroup_arithmetic : require
 #include "common.glsl"
-// mede a area desenhada (resolucao dinamica): ate onde ha vetor ou profundidade
-// e conta quantos pixels de profundidade mudaram desde o quadro anterior (0 = o jogo nao desenhou a cena: menu/pausa)
+// measures the drawn area (dynamic resolution): up to where there is a vector or depth
+// and counts how many depth pixels changed since the previous frame (0 = the game did not draw the scene: menu/pause)
 layout(binding = 0) uniform texture2D mvt;
 layout(binding = 1) uniform texture2D dpt;
-layout(binding = 2) uniform texture2D pdt;     // profundidade do quadro anterior (nossa copia)
-layout(binding = 3) uniform texture2D dp2;     // a OUTRA candidata a profundidade (o injetor fica com a que tem conteudo)
+layout(binding = 2) uniform texture2D pdt;     // depth of the previous frame (our copy)
+layout(binding = 3) uniform texture2D dp2;     // the OTHER depth candidate (the injector keeps the one with content)
 layout(std430, binding = 4) buffer EXTB { uint e[]; } ext;
-// (75) ENXUGA: cada fio mede um bloco 4x4 (o grupo 8x8 cobre 32x32): o unico pixel do bloco com (x & 3) == 0 && (y & 3) == 0 e o canto,
-// entao as contagens (chg/mov/nz1/nz2/lixo) saem do canto e a area (act) do bloco inteiro. Mesmas contas inteiras, 16x menos
-// subgrupos -> 16x menos atomicas no EXTB (todas na mesma linha de cache). Mesmo despacho (480x270): grupos alem dos vetores saem logo.
+// (75) SLIMMING: each thread measures a 4x4 block (the 8x8 group covers 32x32): the only pixel of the block with (x & 3) == 0 && (y & 3) == 0 is the corner,
+// so the counts (chg/mov/nz1/nz2/lixo) come from the corner and the area (act) from the whole block. Same integer math, 16x fewer
+// subgroups -> 16x fewer atomics in EXTB (all in the same cache line). Same dispatch (480x270): groups beyond the vectors exit at once.
 void main() {
-	if (int(gl_WorkGroupID.x * 32u) >= pc.EW || int(gl_WorkGroupID.y * 32u) >= pc.EH) return;   // grupo inteiro fora dos vetores (uniforme)
+	if (int(gl_WorkGroupID.x * 32u) >= pc.EW || int(gl_WorkGroupID.y * 32u) >= pc.EH) return;   // whole group outside the vectors (uniform)
 	ivec2 b = ivec2(gl_WorkGroupID.xy) * 32 + ivec2(gl_LocalInvocationID.xy) * 4;
 	bool chg = false, mov = false, nz1 = false, nz2 = false, bad = false;
 	uint mxl = 0u, myl = 0u;
@@ -23,18 +23,18 @@ void main() {
 			float d = texelFetch(dpt, p, 0).x;
 			bool act = any(notEqual(texelFetch(mvt, p, 0).xy, vec2(0.0))) || d != 0.0;
 			if (act) { mxl = max(mxl, uint(p.x + 1)); myl = max(myl, uint(p.y + 1)); }
-			if (j == 0) {   // o canto: (p.x & 3) == 0 && (p.y & 3) == 0
+			if (j == 0) {   // the corner: (p.x & 3) == 0 && (p.y & 3) == 0
 				chg = d != texelFetch(pdt, p, 0).x;
-				mov = length(texelFetch(mvt, p, 0).xy) > 1.0;   // camera/cena se mexendo (pelos vetores)
-				nz1 = d != 0.0;                                 // profundidade com conteudo
+				mov = length(texelFetch(mvt, p, 0).xy) > 1.0;   // camera/scene moving (from the vectors)
+				nz1 = d != 0.0;                                 // depth with content
 				nz2 = texelFetch(dp2, p, 0).x != 0.0;
-				// (49) VETORES COM LIXO: a memoria dos vetores e reaproveitada pelo jogo (50% no carro, HDR): NaN/Inf ou passo maior que a tela
+				// (49) VECTORS WITH GARBAGE: the game reuses the vectors' memory (50% in the car, HDR): NaN/Inf or a step larger than the screen
 				{ vec2 v = texelFetch(mvt, p, 0).xy; bad = any(isnan(v)) || any(isinf(v)) || max(abs(v.x), abs(v.y)) > float(pc.EW); }
 			}
 		}
 	}
-	ivec2 p = b;   // o lixo so pode estar no canto
-	// (68) medida do lixo (por subgrupo, poucas atomicas): e[8] = lixo com -10000 exato, e[9]/e[10] = maior x+1 / maior (EW-x), e[11]/e[13] = maior y+1 / maior (EH-y), e[14]/e[15] = um valor de lixo (x, y)
+	ivec2 p = b;   // the garbage can only be in the corner
+	// (68) measurement of the garbage (per subgroup, few atomics): e[8] = garbage with exactly -10000, e[9]/e[10] = largest x+1 / largest (EW-x), e[11]/e[13] = largest y+1 / largest (EH-y), e[14]/e[15] = one garbage value (x, y)
 	{ vec2 v = bad ? texelFetch(mvt, p, 0).xy : vec2(0.0); bool mk = bad && (v.x == -10000.0 || v.y == -10000.0);
 	  uint a8 = subgroupAdd(mk ? 1u : 0u), x1 = subgroupMax(bad ? uint(p.x + 1) : 0u), x0 = subgroupMax(bad ? uint(pc.EW - p.x) : 0u), y1 = subgroupMax(bad ? uint(p.y + 1) : 0u), y0 = subgroupMax(bad ? uint(pc.EH - p.y) : 0u);
 	  if (subgroupElect() && x1 > 0u) { if (a8 > 0u) atomicAdd(ext.e[8], a8); atomicMax(ext.e[9], x1); atomicMax(ext.e[10], x0); atomicMax(ext.e[11], y1); atomicMax(ext.e[13], y0); }

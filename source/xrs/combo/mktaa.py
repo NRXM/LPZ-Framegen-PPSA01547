@@ -1,15 +1,15 @@
-"""(LPZ 2.x TEST93-TAA) Gera lsfg/taa_k.h com o kernel da captura do upscaler do jogo (cb_tc) - copia do mkicon.py.
-Antes: (LPZ 2.x TEST81) Gera lsfg/icon_k.h com o kernel dos icones do mundo (cb_ic) - copia do mkcombo.py.
-Antes: Gera lsfg/combo_k.h com os kernels do combo compilados para o PS5 (out/*.bin/.cache/.txt do ps5.sh).
-O codigo vai no ELF; o injetor sobe ele para o espaco morto do pipe do XRS so quando o combo liga (combo.h).
-uso: python -I mkcombo.py"""
+"""(LPZ 2.x TEST93-TAA) Generates lsfg/taa_k.h with the kernel of the capture of the game's upscaler (cb_tc) - copy of mkicon.py.
+Before: (LPZ 2.x TEST81) Generates lsfg/icon_k.h with the kernel of the world icons (cb_ic) - copy of mkcombo.py.
+Before: Generates lsfg/combo_k.h with the combo's kernels compiled for the PS5 (out/*.bin/.cache/.txt of ps5.sh).
+The code goes into the ELF; the injector puts it into the dead space of the XRS pipe only when the combo is turned on (combo.h).
+usage: python -I mkcombo.py"""
 import os, re, struct
 H = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(H, 'out')
 DST = os.path.join(H, '..', '..', 'lsfg', 'taa_k.h')
-# nome, push (dwords), grupo local
+# name, push (dwords), local group
 KS = [('cb_tc', 2, 16)]
 
-def kinfo(sid):   # o mesmo caminho do mklsfg/p75 (RADV com bytes no texto)
+def kinfo(sid):   # the same way as mklsfg/p75 (RADV with bytes in the text)
     d = open(os.path.join(OUT, sid + '.cache'), 'rb').read(); txt = open(os.path.join(OUT, sid + '.txt')).read()
     assert 'Shader disassembly is not supported' not in txt
     code = open(os.path.join(OUT, sid + '.bin'), 'rb').read(); i = d.find(code[:32]); assert i > 0
@@ -38,12 +38,12 @@ def kinfo(sid):   # o mesmo caminho do mklsfg/p75 (RADV com bytes no texto)
 c, r1, r2, hits = kinfo('cb_tc')
 code = c + b'\0' * (-len(c) % 256)
 s = ['/* Copyright (C) 2026 LPZ - SPDX-License-Identifier: GPL-3.0-or-later */',
-     '/* (TEST93-TAA) kernel da captura do upscaler do jogo (xrs/combo/cb_tc.comp; ps5.sh cb_tc + mktaa.py). Gerado - nao editar.',
-     ' * off = 0: o injetor (mihawk/taa_hook.h) sobe o codigo para a area propria e usa o endereco dela. */',
+     '/* (TEST93-TAA) kernel of the capture of the game\'s upscaler (xrs/combo/cb_tc.comp; ps5.sh cb_tc + mktaa.py). Generated - do not edit.',
+     ' * off = 0: the injector (mihawk/taa_hook.h) puts the code into its own area and uses the address there. */',
      '#pragma once', '#include "lsfg_types.h"',
      'static const struct lp_kernel TC_KERNEL = {0, %#x, %#x, 16, 16, 1, 2, 0, 0};   /* cb_tc (%d bytes) */' % (r1, r2, len(c)),
      'static const uint32_t TC_HIPATCH[%d] = {%s};' % (max(len(hits), 1), ','.join(map(str, hits)) if hits else '0'),
      '#define TC_NHIPATCH %du' % len(hits),
      'static const unsigned char TC_CODE[%d] = {%s};' % (len(code), ','.join(map(str, code))), '']
 open(DST, 'w', newline='\n').write('\n'.join(s))
-print('taa_k.h: cb_tc %d bytes (bloco %d), rsrc1 %#x rsrc2 %#x, hipatch %s' % (len(c), len(code), r1, r2, hits))
+print('taa_k.h: cb_tc %d bytes (block %d), rsrc1 %#x rsrc2 %#x, hipatch %s' % (len(c), len(code), r1, r2, hits))

@@ -27,4 +27,4 @@ for p in sys.argv[1:]:
         out.append(c + sep + cm)
         if LEFT.search(c) and '#define O' not in c: print('%s:%d: %s' % (os.path.basename(p), i + 1, c.strip()[:230]))
     open(p, 'w', encoding='utf-8', newline='').write('\n'.join(out))
-    print('--', os.path.basename(p), n, 'trocas')
+    print('--', os.path.basename(p), n, 'replacements')

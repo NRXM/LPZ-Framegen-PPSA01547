@@ -105,8 +105,8 @@ struct mh_state {
   uint64_t ts_pre;                       /* address of the GPU clock written before our wait (0 = not written) */
   uint64_t early_ticks;                  /* release the game up to this long (rdtsc) before the next flip, with one extra flip queued (0 = off) */
   uint32_t pause_inj, veil;   /* pause_inj: pad reads that still receive Options (toggles the game's pause); veil: while loading, the generated frame is made but not shown */
-  /* (TEST93-TAA) captura do upscaler do jogo (taa_hook.h): a rotina do apply (taa.c) pede a lista do quadro (taa_arm = k + 1) e o
-   * flip a encaixa por INDIRECT_BUFFER antes de qualquer lista do XRS. Tudo 0 = nada acontece (chave taa_cap 0). */
+  /* (TEST93-TAA) capture of the game's upscaler (taa_hook.h): the apply routine (taa.c) requests the list of the frame (taa_arm = k + 1) and the
+   * flip puts it in by INDIRECT_BUFFER before any XRS list. All 0 = nothing happens (key taa_cap 0). */
   uint64_t taa_list; uint32_t taa_arm, taa_words, taa_emit, taa_skip;
   uint64_t fn_rpad, fn_rflip;   /* (RC24) rhythm routines in sub.c (anti-lag and its measurements): first pad read after a flip / after the queue limiter; 0 = none */
   uint64_t rpad_arg;   /* (RC25b) argument of fn_rpad: this struct for the routine; microseconds when the routine has no room and fn_rpad is the game's usleep (fixed anti-lag) */

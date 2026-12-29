@@ -417,7 +417,7 @@ static int upload(pid_t pid, uint64_t va, const void *src, uint64_t len, FILE *f
   if (fg_stopped(pid)) { fprintf(f, "sending %s cancelled: frame gen has already stopped (0040)\n", what ? what : "list"); return -1; }
   while (done < len && !rc) {
     uint64_t n = len - done < MH_STG_XFER ? len - done : MH_STG_XFER, n8 = (n + 7) & ~7ULL;   /* the end of the area belongs to the list hook */
-    if (kernel_proc_copyin(pid, (const uint8_t *)src + done, g_stg, n)) {   /* (RC16) "constantes rc=-1" on the Lossless sync swap: say why, then retry once
+    if (kernel_proc_copyin(pid, (const uint8_t *)src + done, g_stg, n)) {   /* (RC16) "constants rc=-1" on the Lossless sync swap: say why, then retry once
        * from a static copy of the data and the staging address read again from the state page */
       static uint8_t bounce[MH_STG_XFER]; int32_t st[2] = {0, 0}; uint32_t tr = 0; uint64_t stg2 = 0;
       kernel_proc_copyout(pid, MH_STATE_ADDR + __builtin_offsetof(struct mh_state, stage), st, sizeof st);
@@ -615,7 +615,7 @@ static void sub_install1(pid_t pid, FILE *f, uint64_t stg, uint64_t fn_submit) {
     return; }
   if (g_sub_rc != 1) return;
   /* (RC2) installed by default: without the copy the XRS reads the game's vectors while the game rewrites them (testers without
-   * the old trigger file /data/lpz/envio_on: "COM LIXO - meio sem vetor (copia)", static on screen). /data/lpz/envio_off = diagnosis only. */
+   * the old trigger file /data/lpz/envio_on: "WITH GARBAGE - middle without vectors (copy)", static on screen). /data/lpz/envio_off = diagnosis only. */
   if (dev_on("/data/lpz/envio_off")) { fprintf(f, "submit: vector copy OFF (file /data/lpz/envio_off)\n"); g_sub_rc = -1; g_sub_fail = 1; return; }
   fprintf(f, "submit: vector copy on by default (to turn it off: /data/lpz/envio_off)\n");
   g_sub_rc = -1;
@@ -877,10 +877,10 @@ static void tr_event(int bad, int real) {
   if (g_ev_real) { g_tr_real++; g_rep_real++; } else { g_tr_edge++; g_rep_edge++; }
   g_ev_n = g_ev_real = 0; }
 /* Detail of each stumble: up to 40 lines per 30 s report, in /data/lpz/tropecos.txt
- *   jogo_ms = interval between this game frame and the previous one (33.3 = normal)
- *   antes_ms = interval of the previous frame; trocas = flips on screen between the two (2 = right)
- *   pend/pos = frames pending in the queue on arrival / after the limiter; espera = us held by the limiter
- *   gcq = state of the game's command queue; tela = buffer on screen */
+ *   game_ms = interval between this game frame and the previous one (33.3 = normal)
+ *   before_ms = interval of the previous frame; flips = flips on screen between the two (2 = right)
+ *   pend/pos = frames pending in the queue on arrival / after the limiter; wait = us held by the limiter
+ *   gcq = state of the game's command queue; screen = buffer on screen */
 static FILE *g_trf; static uint32_t g_trf_lines, g_dbl_last;
 /* game time between frames, split by frame generation [0] off / [1] on: total, late (> 34.5 ms) and sum */
 static uint64_t g_it_n[2], g_it_late[2]; static double g_it_sum[2], g_it_max[2];
@@ -890,7 +890,7 @@ static float g_bz[128]; static int g_bz_n;
 /* (RC9) latency per mode (trip_report): 0 XRS Sync, 1 combo on foot, 2 combo driving. Same samples as the al_us/espera_us lines. */
 static int g_cb_veh; static double g_lm_ms[9], g_lm_wait[9], g_lm_pad[9]; static unsigned long g_lm_n[9], g_lm_np[9];
 static int lat_mode(void);
-/* (RC21 adianta_auto) samples for the adaptive early release: per second the mean limiter wait (espera) and the frames that did not
+/* (RC21 adianta_auto) samples for the adaptive early release: per second the mean limiter wait and the frames that did not
  * turn into 2 flips, with frame generation on. Read and zeroed by ad_tick. */
 static double g_ad_ws; static uint32_t g_ad_n, g_ad_bad;
 static unsigned g_ltw[4];   /* (RC24) late frames by the limiter's wait in the frame before: > 3 ms, 1 us..3 ms, 0; [3] seconds of the window with the game paused */
@@ -1299,7 +1299,7 @@ static int lsfg_upload(pid_t pid, FILE *f, struct mh_state *s) {
   if (ok && g_sync_pipe) {
     /* (TEST79) the mid list is built with the CURRENT flow switches: on a pipe switch always (TEST78 crashed when a
      * rebuild pending from before the switch rewrote the running list ~1 s later), at boot with "rapido 1" (no full ->
-     * LEVE step at start); "rapido 0" keeps the boot as before (full list, LEVE a few seconds later). */
+     * LIGHT step at start); "rapido 0" keeps the boot as before (full list, LIGHT a few seconds later). */
     int sw = g_lp_uploads > 0, want = mid_skip_tune();
     g_mid_rb = 0;
     if (sw || g_rapido) { if (want != g_mid_skip) fprintf(f, "middle list %s straight in the %s (fluxo in tune)\n", want ? "LIGHT" : "complete", sw ? "flip" : "build"); g_mid_skip = want; }
@@ -1773,7 +1773,7 @@ static int ext_scan_core(pid_t pid, FILE *f, const uint64_t (*rg)[2], int nrg) {
       }
       if (bj < 0) bj = prev;
       /* (RC4) without the known address the old fallback took the most used screen-size RGBA8 texture = a scene G-buffer (RC3
-       * 1080p log: 0xfbd8090000, "a mesma de antes" every scan): the generated frame pasted N+1 wherever it had content (blocks
+       * 1080p log: 0xfbd8090000, "the same as before" every scan): the generated frame pasted N+1 wherever it had content (blocks
        * on cars, ground, around the character). Now a candidate is the HUD layer only if it reads mostly TRANSPARENT (alpha 0 in
        * >= 75% of 1024 sampled pixels); none = no HUD layer (null image: nothing is pasted). */
       if (bj < 0 || c[bj].base != HUD_KNOWN_NAT) {
@@ -2626,7 +2626,7 @@ static int cap_once(pid_t pid, FILE *f, struct mh_state *s, const char *pre, int
   static const char *nome1[8] = {"anterior", "atual", "vetores", "profundidade", "prof_anterior", "x", "x", "x"};
   static const char *nome5[8] = {"gerado", "zoom_gerado", "zoom_atual", "legenda_gerado", "hud", "profundidade", "x", "x"};
   static const char *nome6[8] = {"cor_n", "cor_n1", "gerado", "vetores_n1", "prof_n1", "prof_n_meia", "hud", "x"};   /* XRS (TEST81: names = what each image holds, like nome8;
-   * before: previsto = N, zoom_previsto = N+1, zoom_atual = generated, hud = raw vectors, vetores = half depth of N, x = HUD) */
+   * before: "previsto" = N, "zoom_previsto" = N+1, "zoom_atual" = generated, "hud" = raw vectors, "vetores" = half depth of N, x = HUD) */
 #ifdef LPZ_CAPFULL
   static const char *nome8[8] = {"cor_n", "cor_n1", "gerado", "vetores_n1", "prof_n1", "prof_n_meia", "hud", "x"};   /* XRS Sync, full screen */
   const char *const *nome = (lp == &EXB || lp == &EXL) ? nome8 :
@@ -2692,7 +2692,7 @@ static void bench_capture(pid_t pid, FILE *f, struct mh_state *s, int K) {
   free(b); if (tx) fclose(tx);
   notify("LPZ: bench frames captured");
 }
-#include "taa_hook.h"   /* (TEST93-TAA) medicao do upscaler do jogo: gancho de passagem + captura propria (chave taa_cap, padrao 0) */
+#include "taa_hook.h"   /* (TEST93-TAA) measurement of the game's upscaler: pass-through hook + own capture (key taa_cap, default 0) */
 static void capture(pid_t pid, FILE *f, struct mh_state *s) {
   if (g_lp == &EXL && g_cb_var < 2 && s->stage == 5) { if (cb_capture(pid, f)) notify("LPZ: frames captured"); return; }   /* (TEST79) combo: its own capture */
   char pre[64]; snprintf(pre, sizeof pre, "/data/lpz/cap%d_", ++g_cap_n);
@@ -2905,7 +2905,7 @@ static void tune_tick(pid_t pid, FILE *f, struct mh_state *s, int t) {
   }
   int changed = !have_prev || memcmp(prev, w, sizeof w);
   if (ei >= 0 && s->stage == 5 && (changed || t % 2 == 0)) {
-    kernel_proc_copyin(pid, w, lp_img_addr(ei) + 32 * 4, 9 * 4); kernel_proc_copyin(pid, &w[9], lp_img_addr(ei) + 43 * 4, 5 * 4); kernel_proc_copyin(pid, &w[14], lp_img_addr(ei) + 21 * 4, 3 * 4); kernel_proc_copyin(pid, &gen, lp_img_addr(ei) + 48 * 4, 4); kernel_proc_copyin(pid, &vert, lp_img_addr(ei) + 49 * 4, 4); kernel_proc_copyin(pid, &sol, lp_img_addr(ei) + 50 * 4, 4); kernel_proc_copyin(pid, &flx2, lp_img_addr(ei) + 51 * 4, 4); kernel_proc_copyin(pid, &corte, lp_img_addr(ei) + 57 * 4, 4); kernel_proc_copyin(pid, &acel, lp_img_addr(ei) + 52 * 4, 4); kernel_proc_copyin(pid, &escala, lp_img_addr(ei) + 53 * 4, 4); kernel_proc_copyin(pid, &parada, lp_img_addr(ei) + 54 * 4, 4); kernel_proc_copyin(pid, &trava, lp_img_addr(ei) + 55 * 4, 4); kernel_proc_copyin(pid, &camjogo, lp_img_addr(ei) + 58 * 4, 4); kernel_proc_copyin(pid, &fundo, lp_img_addr(ei) + 59 * 4, 4); kernel_proc_copyin(pid, &fundok, lp_img_addr(ei) + 63 * 4, 4); kernel_proc_copyin(pid, &cartao, lp_img_addr(ei) + 102 * 4, 4); kernel_proc_copyin(pid, &longe, lp_img_addr(ei) + 101 * 4, 4);   /* 'longe' = screen-fixed light (vg_sync_lap, EXT 101) */ kernel_proc_copyin(pid, &camada, lp_img_addr(ei) + 100 * 4, 4); { float cv = g_lp == &EXL ? 1.0f : 0.0f; if (!(g_lp == &EXB && (g_lite_on & 2))) kernel_proc_copyin(pid, &cv, lp_img_addr(ei) + CB_EXT * 4, 4); }   /* combo (EXT 103); (TEST86-LITE) never while "Lite + XRS" runs: its list sets 1 before gmont and 0 after (a host 0 in between = a frame of XRS on stale blocks) */ { uint32_t sg = (uint32_t)tune_num("cbsegura", 15.0f); if (sg > 255) sg = 255;   /* (TEST80) combo mask flags (EXT 106): bit 0 standing character, bit 1 'parado' rule, bits 8..15 character hold (frames) */
+    kernel_proc_copyin(pid, w, lp_img_addr(ei) + 32 * 4, 9 * 4); kernel_proc_copyin(pid, &w[9], lp_img_addr(ei) + 43 * 4, 5 * 4); kernel_proc_copyin(pid, &w[14], lp_img_addr(ei) + 21 * 4, 3 * 4); kernel_proc_copyin(pid, &gen, lp_img_addr(ei) + 48 * 4, 4); kernel_proc_copyin(pid, &vert, lp_img_addr(ei) + 49 * 4, 4); kernel_proc_copyin(pid, &sol, lp_img_addr(ei) + 50 * 4, 4); kernel_proc_copyin(pid, &flx2, lp_img_addr(ei) + 51 * 4, 4); kernel_proc_copyin(pid, &corte, lp_img_addr(ei) + 57 * 4, 4); kernel_proc_copyin(pid, &acel, lp_img_addr(ei) + 52 * 4, 4); kernel_proc_copyin(pid, &escala, lp_img_addr(ei) + 53 * 4, 4); kernel_proc_copyin(pid, &parada, lp_img_addr(ei) + 54 * 4, 4); kernel_proc_copyin(pid, &trava, lp_img_addr(ei) + 55 * 4, 4); kernel_proc_copyin(pid, &camjogo, lp_img_addr(ei) + 58 * 4, 4); kernel_proc_copyin(pid, &fundo, lp_img_addr(ei) + 59 * 4, 4); kernel_proc_copyin(pid, &fundok, lp_img_addr(ei) + 63 * 4, 4); kernel_proc_copyin(pid, &cartao, lp_img_addr(ei) + 102 * 4, 4); kernel_proc_copyin(pid, &longe, lp_img_addr(ei) + 101 * 4, 4);   /* 'longe' = screen-fixed light (vg_sync_lap, EXT 101) */ kernel_proc_copyin(pid, &camada, lp_img_addr(ei) + 100 * 4, 4); { float cv = g_lp == &EXL ? 1.0f : 0.0f; if (!(g_lp == &EXB && (g_lite_on & 2))) kernel_proc_copyin(pid, &cv, lp_img_addr(ei) + CB_EXT * 4, 4); }   /* combo (EXT 103); (TEST86-LITE) never while "Lite + XRS" runs: its list sets 1 before gmont and 0 after (a host 0 in between = a frame of XRS on stale blocks) */ { uint32_t sg = (uint32_t)tune_num("cbsegura", 15.0f); if (sg > 255) sg = 255;   /* (TEST80) combo mask flags (EXT 106): bit 0 standing character, bit 1 'still' rule, bits 8..15 character hold (frames) */
       uint32_t cf = (tune_num("cbpe", 1.0f) >= 0.5f ? 1u : 0u) | (tune_num("cbest", 0.0f) >= 0.5f ? 2u : 0u) | (tune_num("cbhist", 1.0f) >= 0.5f ? 4u : 0u) | (sg << 8);   /* (RC11) bit 2: character hysteresis */ static uint32_t cf_prev = 0xffffffffu;
       kernel_proc_copyin(pid, &cf, lp_img_addr(ei) + 106 * 4, 4);
       { uint32_t ic = IC_WORD(); static uint32_t ic_prev = 0xffffffffu;   /* (TEST81) world icons (EXT 107 bit 0; bit 1 = capture, cap_once only) */
@@ -3539,7 +3539,7 @@ int main(void) {
   g_t_boot_ms = mono_ms();
   mkdir("/data/lpz", 0777); mkdir("/data/lpz/mh", 0777);
   /* write the default XRS tune at every start */
-  g_taa_key = tune_num("taa_cap", 0.0f) >= 0.5f;   /* (TEST93-TAA) lida ANTES de o tune padrao ser regravado: vale so para esta abertura do jogo */
+  g_taa_key = tune_num("taa_cap", 0.0f) >= 0.5f;   /* (TEST93-TAA) read BEFORE the default tune is written again: only counts for this game start */
   { float fo = -1; FILE *c = fopen("/data/lpz/config.txt", "r"); char l[160];   /* (RC9) the saved optical flow, before the tune is rewritten */
     int mgs = 0, mx = 0, lss = 0;
     if (c) { while (fgets(l, sizeof l, c)) { if (!strncmp(l, "t_fluxo=", 8)) fo = (float)atof(l + 8); if (!strncmp(l, "eng_mgs=1", 9)) mgs = 1; if (!strncmp(l, "eng_lss=1", 9)) lss = 1; if (!strncmp(l, "modo=baixalat", 13)) mx = 1; } fclose(c); }
@@ -3677,7 +3677,7 @@ int main(void) {
   if (g_ib) { FILE *m = fopen("/data/lpz/ib_em_teste", "w"); if (m) fclose(m); } else remove("/data/lpz/ib_em_teste");
   s.use_ib = g_ib; s.margin = 128; s.use_grow = 1;
   fprintf(f, "list by pointer (IB)=%d\n", g_ib);
-  if (tune_num("taa_cap", 0.0f) >= 0.5f) g_taa_key = 1;   /* (TEST93-TAA) ultima leitura da chave: daqui em diante nao e mais lida */
+  if (tune_num("taa_cap", 0.0f) >= 0.5f) g_taa_key = 1;   /* (TEST93-TAA) last read of the key: from here on it is not read any more */
 #if GB_PAD_IS_TEXT
   if (g_taa_key) { g_taa_key = 0; fprintf(f, "taa_cap=1: ignored, the measurement needs the padding of 01.002.001\n"); }
 #endif

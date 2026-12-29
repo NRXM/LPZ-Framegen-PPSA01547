@@ -2,26 +2,26 @@
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_control_flow_attributes : require
 #include "common.glsl"
-// (32, Viagens 10/12) GATH ESTRUTURAL - DECISAO (960x540, 1 invocacao por bloco 4x4 do 4K). As decisoes que a 31y2 tirava por bloco 2x2
-// (vetor do meio m, contorno wh/ho, HUD ha/hb, vetor do carro perto vcar (31h) e do NPC vnpc/gcar (31k)) saem aqui, 4x menos vezes.
-// O passe 4K (vg_sync_gmont) so monta: le a decisao do bloco (mais perto) + as cores. Mesmas contas da 31y2, com o centro do bloco 4x4.
+// (32, Viagens 10/12) STRUCTURAL GATH - DECISION (960x540, 1 invocation per 4x4 block of 4K). The decisions that 31y2 made per 2x2 block
+// (vector of the middle m, outline wh/ho, HUD ha/hb, vector of the car nearby vcar (31h) and of the NPC vnpc/gcar (31k)) come out here, 4x fewer times.
+// The 4K pass (vg_sync_gmont) only composes: reads the decision of the block (nearest) + the colors. Same math as 31y2, with the center of the 4x4 block.
 layout(binding = 0) uniform sampler samp;
 layout(binding = 1) uniform texture2D prevt;   // N
 layout(binding = 2) uniform texture2D curt;    // N+1
-layout(binding = 3) uniform texture2D mvt;     // vetores do N+1
-layout(binding = 4) uniform texture2D dpt;     // profundidade do N+1 (Z invertido)
-layout(binding = 5) uniform texture2D uit;     // HUD do jogo
+layout(binding = 3) uniform texture2D mvt;     // vectors of N+1
+layout(binding = 4) uniform texture2D dpt;     // depth of N+1 (inverted Z)
+layout(binding = 5) uniform texture2D uit;     // game HUD
 layout(std430, binding = 6) readonly buffer EXTB { uint e[]; } ext;
 layout(std430, binding = 7) readonly buffer UIB { uint w[]; } ui;
-layout(binding = 8, rgba8) uniform writeonly image2D outd;   // (75) decisao do vg_sync_dec (wbg, w0, pneu): sai daqui, o m e o mesmo
+layout(binding = 8, rgba8) uniform writeonly image2D outd;   // (75) decision of vg_sync_dec (wbg, w0, tire): comes out here, m is the same
 layout(binding = 9) uniform texture2D hdt;     // vg_sync_hudd
-layout(std430, binding = 12) readonly buffer RGB { uint r[]; } rg;   // rigido: [7] n carros, [8] ligado, [16..31] parado do quadro, caixas
-// (32b) so formatos provados no console: decisoes em buffer de uint (Bf, tipo 7), m bilinear em RGBA16F
-layout(std430, binding = 13) writeonly buffer DAB { uvec4 v[]; } da;   // 960x540, meias: (m) (ho) (wh com sinal de oka, ha) (hb, gcar)
-layout(std430, binding = 14) writeonly buffer DBB { uvec2 v[]; } db;   // 960x540, meias: (vcar) (vnpc) - so lidas na sombra dos carros
-layout(binding = 15, rgba16f) uniform writeonly image2D dmi;          // m.xy (zw = 0), para o vetor liso (bilinear)
+layout(std430, binding = 12) readonly buffer RGB { uint r[]; } rg;   // rigid: [7] n cars, [8] on, [16..31] still part of the frame, boxes
+// (32b) only formats proven on the console: decisions in a uint buffer (Bf, type 7), bilinear m in RGBA16F
+layout(std430, binding = 13) writeonly buffer DAB { uvec4 v[]; } da;   // 960x540, halfs: (m) (ho) (wh with the sign of oka, ha) (hb, gcar)
+layout(std430, binding = 14) writeonly buffer DBB { uvec2 v[]; } db;   // 960x540, halfs: (vcar) (vnpc) - only read in the cars' shadow
+layout(binding = 15, rgba16f) uniform writeonly image2D dmi;          // m.xy (zw = 0), for the smooth vector (bilinear)
 const vec2 OS = vec2(OUT_W, OUT_H);
-// (49) vetores do quadro com lixo (vg_ext conta em e[6], 1 a cada 4x4): mais de 0,5% das amostras -> sem vetor confiavel
+// (49) frame vectors with garbage (vg_ext counts in e[6], 1 of every 4x4): more than 0.5% of the samples -> no reliable vector
 // (RC18, lixo_marca) the game's "no vector" marker (-10000 exact: the cinematic bars, depth 0) is not garbage: that pixel has
 // no vector (0) and the frame is not copied for it. EXT 33 = 0x4C5A3030 (tune lixo_marca 0) = the old rule (markers count as garbage).
 bool lmk() { return ext.e[33] != 0x4C5A3030u; }
@@ -30,9 +30,9 @@ uint nlixo() { uint n = ext.e[6]; return lmk() ? n - min(ext.e[8], n) : n; }   /
 bool vlixo(int RW, int RH) { return nlixo() * 200u > uint(max(RW / 4, 1) * max(RH / 4, 1)); }
 float maxc(vec3 v) { return max(v.r, max(v.g, v.b)); }
 vec3 s4(texture2D t, vec2 o) { return textureLod(sampler2D(t, samp), (o + 0.5) / OS, 0.0).rgb; }
-// (viagem 08/12) BICUBICA COM TRAVA: Catmull-Rom em 5 leituras bilineares (cantos fora) + trava no min/max dos 4 texels
-// em volta (sem halo). O bilinear num passo fracionado borra ate meio pixel: o carro andando ficava ~10% mais mole que nos
-// reais. Bancada bench/aovivo/bicub.py (reais do jogo): nitidez 0,81 -> 0,94 (estrada), 0,94 -> 0,98 (cidade), erro igual.
+// (trip 08/12) BICUBIC WITH A CLAMP: Catmull-Rom in 5 bilinear reads (without corners) + clamp to the min/max of the 4 texels
+// around (no halo). Bilinear at a fractional step blurs up to half a pixel: the moving car was ~10% softer than in the
+// real frames. Bench bench/aovivo/bicub.py (real frames of the game): sharpness 0.81 -> 0.94 (road), 0.94 -> 0.98 (city), same error.
 vec3 s4c(texture2D t, vec2 o) {
 	vec2 sp = o + 0.5, tp = floor(sp - 0.5) + 0.5, f = sp - tp;
 	vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
@@ -46,52 +46,52 @@ vec3 s4c(texture2D t, vec2 o) {
 	vec3 a = texelFetch(t, p, 0).rgb, b = texelFetch(t, p + ivec2(1, 0), 0).rgb, d = texelFetch(t, p + ivec2(0, 1), 0).rgb, e = texelFetch(t, p + ivec2(1, 1), 0).rgb;
 	return clamp(c, min(min(a, b), min(d, e)), max(max(a, b), max(d, e)));
 }
-// (08/12, 30z) LUZ LARGA do N+1: media de 9 leituras bilineares (passo 3 px, +0,5 px = caixa ~7x7). Para o parado como razao.
-// (08/12) + sp = (max - min) do brilho das 9 leituras / brilho medio: caixa em cima de borda
+// (08/12, 30z) WIDE LIGHT of N+1: average of 9 bilinear reads (step 3 px, +0.5 px = box ~7x7). For the still part as a ratio.
+// (08/12) + sp = (max - min) of the brightness of the 9 reads / mean brightness: box on top of an edge
 vec3 lb9(vec2 o, out float sp) { vec3 a = vec3(0.0); float mn = 9.0, mx = -9.0;
 	[[dont_unroll]] for (int j = 0; j < 9; j++) { vec3 v = s4(curt, o + vec2(float(j % 3 - 1), float(j / 3 - 1)) * PXS(3.0) + 0.5); a += v; float l = max(v.r, max(v.g, v.b)); mn = min(mn, l); mx = max(mx, l); }
 	a *= 1.0 / 9.0; sp = (mx - mn) / (max(a.r, max(a.g, a.b)) + 0.05); return a; }
-float gbd = -1.0;   // (30z7) profundidade do mais perto do ultimo mnear (o texel de onde o vetor veio)
+float gbd = -1.0;   // (30z7) depth of the nearest one of the last mnear (the texel the vector came from)
 vec2 mnear(vec2 r, int RW, int RH) {
-	ivec2 lim = ivec2(max(RW - 2, 1), max(RH - 2, 1));             // ultima linha/coluna vazias no jogo
+	ivec2 lim = ivec2(max(RW - 2, 1), max(RH - 2, 1));             // last row/column empty in the game
 	ivec2 p = clamp(ivec2(round(r)), ivec2(1), lim);
 	float bd = -1.0; vec2 bm = vec2(0.0);
-	// (30w) as 9 profundidades de uma vez e 1 vetor so no fim (antes: leitura condicional dentro do laco = 9 a 18 esperas em serie)
+	// (30w) the 9 depths at once and 1 vector only at the end (before: conditional read inside the loop = 9 to 18 waits in series)
 	float dz[9]; [[dont_unroll]] for (int j = 0; j < 9; j++) dz[j] = texelFetch(dpt, clamp(p + ivec2(j % 3 - 1, j / 3 - 1), ivec2(1), lim), 0).x;
 	ivec2 bq = ivec2(-1); [[dont_unroll]] for (int j = 0; j < 9; j++) if (dz[j] > bd) { bd = dz[j]; bq = clamp(p + ivec2(j % 3 - 1, j / 3 - 1), ivec2(1), lim); }
 	gbd = bd;
 	return bq.x < 0 ? bm : mvf(bq);
 }
-// t em [0,1] para p - t*h ir no maximo ate a metade do caminho ate a borda [0, W-1]
+// t in [0,1] so that p - t*h goes at most half the way to the edge [0, W-1]
 float tlim(float p, float h, float W) {
 	if (h > 1e-4) return min(1.0, p / (2.0 * h));
 	if (h < -1e-4) return min(1.0, (W - 1.0 - p) / (-2.0 * h));
 	return 1.0;
 }
-bool hmov(vec2 q) { return texelFetch(hdt, clamp(ivec2(q) / 16, ivec2(0), ivec2(OQ16W - 1, OQ16H - 1)), 0).b > 0.5; }   // (30k) bloco de HUD que anda com o mundo
+bool hmov(vec2 q) { return texelFetch(hdt, clamp(ivec2(q) / 16, ivec2(0), ivec2(OQ16W - 1, OQ16H - 1)), 0).b > 0.5; }   // (30k) block of HUD that moves with the world
 bool hudat(vec2 q) { vec4 u = UITF(clamp(ivec2(round(q)), ivec2(0), ivec2(OUT_W - 1, OUT_H - 1))); return max(u.a, maxc(u.rgb)) >= 0.02; }
-float hfrac(vec2 q) {   // (28z) HUD no redor ate 24 px (a borda translucida do painel nem sempre esta na camada): satura rapido
-	{ vec4 hq = texelFetch(hdt, clamp(ivec2(q) / 16, ivec2(0), ivec2(OQ16W - 1, OQ16H - 1)), 0); if (hq.r < 0.5 || hq.b > 0.5) return 0.0; }   // (30b) nenhum HUD a 32 px: exato; (30k) icone que anda com o mundo: pode amostrar
+float hfrac(vec2 q) {   // (28z) HUD around within 24 px (the panel's translucent border is not always in the layer): saturates fast
+	{ vec4 hq = texelFetch(hdt, clamp(ivec2(q) / 16, ivec2(0), ivec2(OQ16W - 1, OQ16H - 1)), 0); if (hq.r < 0.5 || hq.b > 0.5) return 0.0; }   // (30b) no HUD within 32 px: exact; (30k) icon that moves with the world: may be sampled
 	float n = float(hudat(q));
 	[[dont_unroll]] for (int j = 0; j < 8; j++) { vec2 d = vec2(j == 0 || j == 4 ? 0.0 : (j < 4 ? 1.0 : -1.0), j == 2 || j == 6 ? 0.0 : (j > 2 && j < 6 ? -1.0 : 1.0));
 		n += float(hudat(q + PXS(12.0) * d)) + float(hudat(q + PXS(24.0) * d)); }
 	float r = min(1.0, n * (3.0 / 17.0));
-	// (29c) amostra EM CIMA do traco fino do HUD (mira, borda do mapa): troca inteira (antes so 3/17 -> copia da mira)
+	// (29c) sample ON TOP of the HUD's thin stroke (crosshair, map border): replaced whole (before only 3/17 -> copy of the crosshair)
 	if (r < 1.0) { float hc = n > 0.0 && hudat(q) ? 1.0 : 0.0;
 		[[dont_unroll]] for (int j = 0; j < 8 && hc == 0.0; j++) { vec2 d = vec2(j == 0 || j == 4 ? 0.0 : (j < 4 ? 1.0 : -1.0), j == 2 || j == 6 ? 0.0 : (j > 2 && j < 6 ? -1.0 : 1.0));
 			if (hudat(q + PXS(3.0) * d)) hc = 1.0; }
 		r = max(r, hc); }
 	return r;
 }
-vec2 mraw(vec2 q, vec2 s, int RW, int RH, float k) {   // vetor do proprio texel onde a amostra caiu (px do 4K)
+vec2 mraw(vec2 q, vec2 s, int RW, int RH, float k) {   // vector of the very texel where the sample fell (px of 4K)
 	ivec2 p = clamp(ivec2(round((q + 0.5) * s - 0.5)), ivec2(1), ivec2(max(RW - 2, 1), max(RH - 2, 1)));
 	return mvf(p) * k / s;
 }
-// (09/12, 31a) BUSCA PARA A FRENTE (traseira do carro): o objeto que anda cobre este ponto no MEIO, mas no N+1 ja saiu dele (aqui
-// no N+1 e fundo). O vetor do fundo trazia o fundo para o meio = a traseira do carro so andava de 2 em 2 quadros (pisca a 30).
-// Candidato = vetor cru a 16/48/128 px nas 8 direcoes; vale se p - c/2 cai no proprio objeto (vetor ~c) e ele esta mais perto
-// (>1,05x) que o daqui; fica o mais perto. Bancada blk.py/crop30.py FWD=1 FWDZ=raw FWDD=16,48,128 (cap_0812b 13/24/43/52/55/57,
-// cap_0912g 14/28/2, cap_0912d 15, cap_0912e 23, cap_0912c 27): traseira inteira na SUV e no carro branco, nada piora.
+// (09/12, 31a) FORWARD SEARCH (rear of the car): the moving object covers this point in the MIDDLE, but in N+1 it has already left (here
+// N+1 is background). The background's vector brought the background to the middle = the car's rear only moved every 2 frames (flickers at 30).
+// Candidate = raw vector at 16/48/128 px in the 8 directions; counts if p - c/2 falls on the object itself (vector ~c) and it is nearer
+// (>1.05x) than the one here; the nearest stays. Bench blk.py/crop30.py FWD=1 FWDZ=raw FWDD=16,48,128 (cap_0812b 13/24/43/52/55/57,
+// cap_0912g 14/28/2, cap_0912d 15, cap_0912e 23, cap_0912c 27): whole rear on the SUV and the white car, nothing gets worse.
 #ifdef MEIO_L1
 bool m4l(vec2 pb) { return pb.x < 0.2 * OS.x || pb.x > 0.8 * OS.x || pb.y < 0.2 * OS.y; }   // outside the area of the character / own car
 #endif
@@ -113,17 +113,17 @@ vec2 mfwd(vec2 pb, vec2 m, float zx, vec2 s, float k, int RW, int RH) {
 	}
 	return bm;
 }
-// (30r, Viagens: "vetor que se confirma") a 2a busca (meio passo para tras) caiu em algo BEM MAIS PERTO (a personagem que a
-// camera segue) e trouxe um vetor quase zero para o fundo colado nela: faixa parada na arvore (aura). Recusa so se o vetor
-// novo e < metade do primeiro, a profundidade de onde ele veio e > 1,3x a do pixel e ele nao se confirma num 3x3 (passo 3 px)
-// em volta de onde aponta. Recusado: fica o primeiro vetor (o wbg sai 1 e o fundo vem do N). Bancada aura2.py / cons_cmp.py.
+// (30r, Viagens: "vector that confirms itself") the 2nd search (half a step back) fell on something MUCH NEARER (the character
+// the camera follows) and brought an almost zero vector to the background right next to it: still strip on the tree (halo). Refuses only if the new
+// vector is < half of the first, the depth it came from is > 1.3x that of the pixel and it does not confirm itself in a 3x3 (step 3 px)
+// around where it points. Refused: the first vector stays (wbg comes out 1 and the background comes from N). Bench aura2.py / cons_cmp.py.
 vec2 mconf(vec2 pb, vec2 r, vec2 r2, vec2 m1, vec2 m, vec2 s, float k, int RW, int RH) {
 	float l1 = length(m1), l2 = length(m);
 	if (!(l2 < 0.5 * l1)) return m;
 	ivec2 lim = ivec2(RW - 1, RH - 1);
-	// (09/12, 30z7) zs = profundidade de ONDE o vetor novo veio (o mais perto do 3x3 em r2, gbd do mnear(r2) logo antes), nao a do
-	// texel central: a 2a busca caindo a 1 texel da silhueta trazia o vetor do cabelo/braco com o centro ainda no fundo -> nao recusava
-	// -> linha pontilhada em volta da personagem. Bancada crop30.py (recorte nativo) CONSZ=1: some no ombro, poste, placa.
+	// (09/12, 30z7) zs = depth of WHERE the new vector came from (the nearest of the 3x3 at r2, gbd of the mnear(r2) right before), not that of
+	// the center texel: the 2nd search falling 1 texel from the silhouette brought the vector of the hair/arm with the center still on the background -> did not refuse
+	// -> dotted line around the character. Bench crop30.py (native crop) CONSZ=1: gone at the shoulder, pole, sign.
 	float zs = gbd, zx = texelFetch(dpt, clamp(ivec2(round(r)), ivec2(0), lim), 0).x;
 	if (!(zs > zx * 1.3)) return m;
 	float tol = PXS(3.0) + 0.25 * l2;
@@ -145,21 +145,21 @@ void main() {
 	if (ui.w[408] == 0u || ui.w[407] != 4u) return;
 	int RW = max(int(ext.e[0]), 1), RH = max(int(ext.e[1]), 1);
 	vec2 s = vec2(RW, RH) / OS;
-	// (75) GDEC + DEC NUM PASSE SO: os dois tiravam o mesmo vetor do meio m (mnear + mconf + mfwd, mesmas contas, mesmo centro do bloco).
-	// Agora sai uma vez; primeiro a decisao do dec (sempre, como no passe dele), depois a do gdec (com as saidas cedo dele).
+	// (75) GDEC + DEC IN A SINGLE PASS: both took the same vector of the middle m (mnear + mconf + mfwd, same math, same block center).
+	// Now it comes out once; first dec's decision (always, as in its pass), then gdec's (with its early exits).
 	float k = float(RW) / float(max(pc.EW, 1));
 	vec2 pb = vec2(4 * bi) + 1.5;
 	vec2 r = (pb + 0.5) * s - 0.5;
 	vec2 m = mnear(r, RW, RH) * k / s; float zx0 = gbd;
 	{ vec2 r2 = r - 0.5 * m * s; if (any(notEqual(ivec2(round(r2)), ivec2(round(r))))) { vec2 m1 = m; m = mnear(r2, RW, RH) * k / s; m = mconf(pb, r, r2, m1, m, s, k, RW, RH); } }
 	m = mfwd(pb, m, zx0, s, k, RW, RH);
-	{   // ---- vg_sync_dec (igual) ----
+	{   // ---- vg_sync_dec (same) ----
 	ivec2 p = bi;
 	vec2 h = 0.5 * m;
 	vec2 q = pb - min(tlim(pb.x, h.x, OS.x), tlim(pb.y, h.y, OS.y)) * h;
 	float tol = PXS(3.0) + 0.25 * length(m);
-	// (09/12, 30z9) camada em q pelo vetor ENGROSSADO (mais perto do 3x3): a borda suavizada do N+1 (pele + fundo) conta como
-	// personagem -> nao entra no meio colada ao fundo (linha com o contorno do ombro deslocada). Bancada crop30.py WBGD=1.
+	// (09/12, 30z9) layer at q by the THICKENED vector (nearest of the 3x3): the smoothed edge of N+1 (skin + background) counts as
+	// character -> does not enter the middle stuck to the background (line with the outline of the shoulder shifted). Bench crop30.py WBGD=1.
 	float wbg = clamp(length(mnear((q + 0.5) * s - 0.5, RW, RH) * k / s - m) / tol - 1.0, 0.0, 1.0);
 	vec2 bc = clamp(pb + h, vec2(0.0), OS - 1.0);
 	float cv = 0.0, cz = 0.0;
@@ -182,9 +182,9 @@ void main() {
 	float w0 = clamp((cv - cz) / (0.45 + 0.5 * cz) + 0.5, 0.0, 1.0) * ws;
 	float ib = clamp(length(mraw(bc, s, RW, RH, k) - m) / tol - 1.0, 0.0, 1.0);
 	w0 = mix(w0, ws, ib);
-	// (30y) PNEU (Viagens, BORDA-N): na borda lateral a origem no N+1 foi comprimida (tlim < 1) e a do N (pb+h) cabe na tela ->
-	// usar o N. Trava: o N nao pode ser oclusao (vetor la quase parado) e tem que ser o mesmo objeto (|vN - m| < tol).
-	// Bancada bench/sync/rodafix.py + y30.py (roda do caminhao na borda esquerda volta inteira). b = peso do N.
+	// (30y) TIRE (Viagens, BORDA-N): at the side edge the origin in N+1 was squeezed (tlim < 1) and that of N (pb+h) fits on the screen ->
+	// use N. Safeguard: N must not be an occlusion (vector there almost still) and has to be the same object (|vN - m| < tol).
+	// Bench bench/sync/rodafix.py + y30.py (truck wheel at the left edge whole again). b = weight of N.
 	float t1 = tlim(pb.x, h.x, OS.x);
 	float e = 0.0;
 	vec2 pn = pb + h;
@@ -203,9 +203,9 @@ void main() {
 	}
 	// ---- vg_sync_gdec ----
 	if (ext.e[40] == 0x4C505A31u && uintBitsToFloat(ext.e[21]) >= 0.5) return;
-	if (ext.e[2] < uint(RW * RH) / 4000u) return;   // parado: o 4K copia o N+1
-	if (vlixo(RW, RH)) return;   // (49) vetores com lixo: o 4K copia o N+1
-	{ float kg = float(RW) / float(pc.EW);   // o gdec usava RW / EW (igual ao do dec com EW >= 1, sempre): fora disso refaz como antes
+	if (ext.e[2] < uint(RW * RH) / 4000u) return;   // still: the 4K pass copies N+1
+	if (vlixo(RW, RH)) return;   // (49) vectors with garbage: the 4K pass copies N+1
+	{ float kg = float(RW) / float(pc.EW);   // gdec used RW / EW (same as dec's with EW >= 1, always): otherwise computed again as before
 	  if (kg != k) { k = kg; m = mnear(r, RW, RH) * k / s; zx0 = gbd;
 		{ vec2 r2 = r - 0.5 * m * s; if (any(notEqual(ivec2(round(r2)), ivec2(round(r))))) { vec2 m1 = m; m = mnear(r2, RW, RH) * k / s; m = mconf(pb, r, r2, m1, m, s, k, RW, RH); } }
 		m = mfwd(pb, m, zx0, s, k, RW, RH); } }
@@ -238,9 +238,9 @@ void main() {
 		}
 	}
 	float ha = hfrac(q), hbq = hfrac(bq);
-	// 31h: vetor do carro que passa (o maior de 24 pontos a 24/48/96 px)
+	// 31h: vector of the passing car (the largest of 24 points at 24/48/96 px)
 	vec2 vcar = vec2(0.0);
-	// (62) XRS LEVE: sem o vetor do carro (palavra 11 da UI)
+	// (62) XRS LIGHT: without the car's vector (word 11 of the UI)
 #ifdef MEIO   // (RC25 meio_leve 8) the montage reads vcar only where |m| < 3 px (31b/31h, its smoothed m within 1.5 px + 5% of this one) or with "camada" on: the other blocks skip the 24 vector reads
 	if ((ui.w[11] & 1u) == 0u && (dot(m, m) < PXS(8.0) * PXS(8.0) || uintBitsToFloat(ext.e[100]) >= 0.5))
 #else
@@ -248,7 +248,7 @@ void main() {
 #endif
 	{ float bo = 0.0; [[dont_unroll]] for (int j = 0; j < 24; j++) { float a = float(j & 7) * 0.785398, R = j < 8 ? PXS(24.0) : (j < 16 ? PXS(48.0) : PXS(96.0));
 		vec2 vj = mraw(pb + R * vec2(cos(a), sin(a)), s, RW, RH, k); float lj = length(vj); if (lj > bo) { bo = lj; vcar = vj; } } }
-	// 31k: vetor do NPC (so perto de um carro do rigido; rigido desligado: em todo lugar)
+	// 31k: vector of the NPC (only near a car of the rigid detector; rigid detector off: everywhere)
 	vec2 vnpc = vec2(0.0); float gcar = 0.0;
 	bool shg = ext.e[40] == 0x4C505A31u && uintBitsToFloat(ext.e[45]) > 0.5;
 	if (shg && length(m) > PXS(3.0)) {
@@ -257,7 +257,7 @@ void main() {
 			perto = pb.x >= bx.x - PXS(104.0) && pb.y >= bx.y - PXS(104.0) && pb.x <= bx.z + PXS(104.0) && pb.y <= bx.w + PXS(104.0); }
 		if (perto) { float bo = 0.0; float zb = texelFetch(dpt, clamp(ivec2(round((pb + 0.5) * s - 0.5)), ivec2(0), ivec2(RW - 1, RH - 1)), 0).x;
 			[[dont_unroll]] for (int j = 0; j < 24; j++) { float a = float(j & 7) * 0.785398, R = j < 8 ? PXS(24.0) : (j < 16 ? PXS(48.0) : PXS(96.0));
-				if (uintBitsToFloat(ext.e[45]) > 1.5) R = j < 8 ? PXS(32.0) : (j < 16 ? PXS(80.0) : PXS(160.0));   // (71) nucleo 2: alcanca a sombra comprida
+				if (uintBitsToFloat(ext.e[45]) > 1.5) R = j < 8 ? PXS(32.0) : (j < 16 ? PXS(80.0) : PXS(160.0));   // (71) nucleo 2: reaches the long shadow
 				vec2 pj = pb + R * vec2(cos(a), sin(a)); vec2 vj = mraw(pj, s, RW, RH, k);
 				float zj = texelFetch(dpt, clamp(ivec2(round((pj + 0.5) * s - 0.5)), ivec2(0), ivec2(RW - 1, RH - 1)), 0).x;
 				float dj = (zj > 1.05 * zb && length(vj) > PXS(8.0)) ? length(vj - m) : 0.0; if (dj > bo) { bo = dj; vnpc = vj; } }
