@@ -26,12 +26,12 @@ static pid_t find_game(void) {
   void *buf = malloc(sz); if (!buf || sysctl(mib, 4, buf, &sz, NULL, 0)) return -1;
   for (char *p = buf; p < (char *)buf + sz;) { struct kinfo_proc *ki = (struct kinfo_proc *)p; p += ki->ki_structsize;
     app_info_t ai; memset(&ai, 0, sizeof ai);
-    if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && !strcmp(ki->ki_comm, "eboot.bin") && strstr(ai.title_id, "38500")) { found = ki->ki_pid; break; } }
+    if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && !strcmp(ki->ki_comm, "eboot.bin") && gb_title_ok(ai.title_id)) { found = ki->ki_pid; break; } }
   free(buf); return found;
 }
 #define BASE 0x400000
-#define HOOK (BASE + 0x852213b)
-static const uint8_t ORIG[5] = {0xe8, 0xd0, 0x70, 0xa4, 0x00};
+#define HOOK (BASE + GB_FLIP_HOOK)
+static const uint8_t ORIG[5] = GB_FLIP_ORIG;
 static int write_code(pid_t pid, intptr_t addr, const void *buf, size_t len) {
   if (!kernel_proc_copyin(pid, buf, addr, len)) return 0;
   intptr_t pg = addr & ~0x3fffL; size_t n = ((addr + len + 0x3fff) & ~0x3fffL) - pg;

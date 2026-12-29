@@ -18,6 +18,7 @@
 #include <string.h>
 #include <sys/types.h>
 #include <ps5/kernel.h>
+#include "game_build.h"
 
 #define EH_BASE_VA     0x400000ULL     /* eboot del juego */
 #define EH_SPAN        0x1900u         /* (v1.4.0 LPZ) de volta ao tamanho da v1.3.6: 0x1E00 apagava o desenrolar do runtime C++ e o jogo caia ao abrir (67d3) */
@@ -27,9 +28,10 @@
 #define EH_FOV_MAX     0x0200u
 /* (v1.4.0 LPZ) o blob do mihawk (com o XRS, ~6 KB) nao cabe mais junto: vai para o enchimento zerado no fim do segmento
  * somente-leitura do eboot (RVA 0x9ec8ec0..0x9ecc000, 12,3 KB de zeros no 01.002.001, mesma pagina mapeada). So escreve se
- * estiver zerado ou ja com o nosso blob. */
-#define PAD_VA         (EH_BASE_VA + 0x9ec8ec0ULL)
-#define PAD_END        (EH_BASE_VA + 0x9ecc000ULL)
+ * estiver zerado ou ja com o nosso blob.
+ * 01.003.001 (fork): the end of the last code page instead (GB_PAD_*, 11.5 KB of zeros). It is executable already, so no protection changes. */
+#define PAD_VA         (EH_BASE_VA + GB_PAD_RVA)
+#define PAD_END        (EH_BASE_VA + GB_PAD_END)
 #define EH_BLOB_MAX    0x1900u
 #define EH_TAIL_KEEP   0x40u           /* se respeta el terminador y el ultimo trozo del .eh_frame */
 #define EH_MIN_SIZE    0x10000u
@@ -128,6 +130,14 @@ static int pad_prepare(pid_t pid, const uint8_t *blob, size_t len, FILE *log) {
   if (kernel_proc_copyout(pid, (intptr_t)PAD_VA, cur, len)) { if (log) fprintf(log, "pad: leitura falhou\n"); return -2; }
   if (memcmp(cur, blob, len)) for (size_t i = 0; i < len; i++) busy |= cur[i];
   if (busy) { if (log) fprintf(log, "pad: area %#llx em uso por outro patch\n",(unsigned long long)PAD_VA); return -3; }
+#if GB_PAD_IS_TEXT   /* code pages: already executable, their protection stays as it is (the caller writes with write_code) */
+  { intptr_t p0 = (intptr_t)(PAD_VA & ~0x3fffULL), p1 = (intptr_t)((PAD_VA + len - 1) & ~0x3fffULL);
+    for (intptr_t p = p0; p <= p1; p += 0x4000) { int a = kernel_get_vmem_protection(pid, p, 0x4000);
+      if (log) fprintf(log, "pad: code page %#lx protection %#x\n", (unsigned long)p, a);
+      if (a < 0 || !(a & 4)) return EH_GONE(pid) ? -5 : -4; } }
+  return 0;
+#else
   int r = eh_rwx(pid, PAD_VA, len, "pad", EH_TRIES, log);   /* (RC25) */
   return r == -2 ? -5 : r ? -4 : 0;
+#endif
 }

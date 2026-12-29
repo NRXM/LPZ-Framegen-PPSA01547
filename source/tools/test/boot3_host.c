@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* boot3 against a simulated game memory. cd here; clang -w -Imock -DLPZ_GAME=1003 -DFOUR_BUF -DLPZ_LATENCY_TEST -o /tmp/t boot3_host.c boot3_host_stubs.c -lm && /tmp/t */
+#define _GNU_SOURCE
+#include <sys/types.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <sys/mman.h>
+#define CTL_KERN 0
+#define KERN_PROC 0
+#define KERN_PROC_PROC 0
+#define KERN_PROC_PID 0
+static int sysctl(int*m,int n,void*o,size_t*s,void*a,size_t b){ return 0; }
+static int sysctlbyname(const char*n,void*o,size_t*s,void*a,size_t b){ return -1; }
+unsigned kernel_get_fw_version(void){ return 0x13600000; }
+#define main boot3_main
+#include "../../boot3/main.c"
+#undef main
+#undef kernel_proc_copyin
+#undef kernel_proc_copyout
+static uint8_t *M; static int nw;   /* fake game memory, addresses 0..0xf000000 */
+int kernel_proc_copyin(pid_t p,const void*b,intptr_t a,size_t n){ if(a<0||a+n>0xf000000) return -1; memcpy(M+a,b,n); nw++; return 0; }
+int kernel_proc_copyout(pid_t p,intptr_t a,void*b,size_t n){ if(a<0||a+n>0xf000000) return -1; memcpy(b,M+a,n); return 0; }
+int kernel_get_vmem_protection(pid_t p,intptr_t a,size_t n){ return 7; } int kernel_mprotect(pid_t p,intptr_t a,size_t n,int r){ return 0; }
+#define EHF 0xa000000
+intptr_t kernel_get_proc(pid_t p){ return 0x1000; }
+int kernel_copyout(intptr_t a,void*b,size_t n){ if(n==8){ *(uint64_t*)b=0x2000; return 0; } struct eh_obj o; memset(&o,0,sizeof o); o.mapbase=0x400000; o.mapsize=0xe800000; o.eh_frame=EHF; o.eh_frame_size=0x100000; memcpy(b,&o,n); return 0; }
+int kernel_dynlib_handle(pid_t p,const char*s,uint32_t*h){ return -1; } intptr_t kernel_dynlib_dlsym(pid_t p,uint32_t h,const char*s){ return 0; }
+int sceKernelGetAppInfo(pid_t p, app_info_t*i){ return -1; } int sceRegMgrGetInt(uint32_t k,int*v){ return -1; }
+int sceNotificationSend(int a,bool b,const char*c){ return 0; }
+#define W(rva,p,n) memcpy(M+BASE+(rva),p,n)
+static void grp(const struct fix_site*s,int n){ for(int i=0;i<n;i++) W(s[i].rva,s[i].orig,s[i].len); }
+static void fresh(void){ memset(M,0,0xf000000); nw=0; uint8_t orig[5]=GB_REG_ORIG;
+  W(GB_HEAP_IMM,STOCK,10); for(int i=0;i<10;i++) W(POOL_RVAS[i],&POOL_STOCK,8); W(GB_REG_HOOK,orig,5);
+  uint32_t st[4]={GB_STUB_REG2,GB_STUB_ALLOC,GB_STUB_DMSIZE,GB_STUB_MAP}; for(int i=0;i<4;i++){ uint8_t c[6]={0xff,0x25}; int32_t d=gb_stub_slot(st[i])-(st[i]+6); memcpy(c+2,&d,4); W(st[i],c,6); }
+  grp(WEATHER_FIX,7); grp(MB_FIX,2); grp(GFX_FIX,3); grp(DARK_EDGES_FIX,5); grp(REFL_FIX,1); grp(BVH_FIX,1); grp(SOFTSH_FIX,1); grp(RTSH_FIX,2); grp(&g_lod_fix,1); grp(PRO_FIX,1);
+  uint8_t r[18]={0xc4,0xe2,0x79,0x18,5,0,0,0,0,0xc5,0xf8,0x13,0x87,0x90,0,0,0,0xc3}; int32_t d=0x9900000-(GB_RES_FN+9); memcpy(r+5,&d,4); float f=2.f/3; W(GB_RES_FN,r,18); W(0x9900000,&f,4); }
+#define CK(x) do{ int k_=!!(x); printf("%s %s\n",k_?"ok  ":"FAIL",#x); fail+=!k_;}while(0)
+int main(void){ int fail=0; g_log=stdout; M=mmap(0,0xf000000,3,MAP_PRIVATE|MAP_ANONYMOUS,-1,0); vi_cfg_load();
+  fresh(); CK(try_patch(5)==1); CK(M[CAVE_HOOK]==0xe8); int32_t r; memcpy(&r,M+CAVE_HOOK+1,4); CK(CAVE_HOOK+5+r==(int64_t)g_cave_va); CK(!memcmp(M+g_cave_va,CAVE_CODE,sizeof CAVE_CODE));
+  apply_fix_group(5,WEATHER_FIX,7,"w"); apply_fix_group(5,MB_FIX,2,"mb"); apply_fix_group(5,GFX_FIX,3,"g"); res_learn(5); build_res_fix(60); apply_fix_group(5,&g_res_fix,1,"res"); CK(M[BASE+GB_RES_FN]==0xb8); gfx_extra_apply(5);
+  CK(M[BASE+BVH_FIX[0].rva]==0x31);
+  { int32_t a,b; memcpy(&a,g_lod_fix.orig+12,4); memcpy(&b,g_lod_fix.patch+11,4); CK(g_lod_fix.rva+16+a==g_lod_fix.rva+15+b); CK(LPZ_GAME!=1003||g_lod_fix.rva+16+a==0xd6b2348); }
+  for(int i=0;i<5;i++){ const struct fix_site*s=&DARK_EDGES_FIX[i]; int32_t o,p; memcpy(&o,s->orig+4,4); memcpy(&p,s->patch+4,4); printf("dark %d reads %#x -> %#x\n",i,s->rva+s->len+o,s->rva+s->len+p); }
+  fresh(); M[BASE+GB_STUB_MAP+2]^=1; nw=0; CK(try_patch(5)==-5 && nw==0);
+  fresh(); M[CAVE_HOOK+2]^=1; nw=0; CK(try_patch(5)==-5 && nw==0);
+  fresh(); memset(M+BASE+GB_STUB_ALLOC,0,6); nw=0; CK(try_patch(5)==0 && nw==0);
+  fresh(); M[BASE+GB_HEAP_IMM]=1; nw=0; CK(try_patch(5)==-9 && nw==0);
+  fresh(); M[CAVE_STATE+8]=1; nw=0; CK(try_patch(5)==-8 && nw==0);
+  fresh(); { uint8_t z=0; W(0x9900000,&z,1); } memset(g_res_fix.orig+5,0,4); res_learn(5); apply_fix_group(5,&g_res_fix,1,"res-wrong-constant"); CK(M[BASE+GB_RES_FN]==0xc4);
+  printf(fail?"FAILED %d\n":"ALL OK\n",fail); return fail; }

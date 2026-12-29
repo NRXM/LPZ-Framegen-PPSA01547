@@ -24,7 +24,11 @@
  * As imagens precisam do XRS gerando com o combo e o Lite desligados (as areas livres sao deles); sem isso sai so o log.
  * Arquivos: /data/lpz/taa<N>.txt (log), taa<N>_rec.bin (registros crus), taa<N>_f<kk>.bin (um slot por quadro). */
 #include "taa.h"
+#if LPZ_GAME == 1003
+#include "taa_bin_1003.h"
+#else
 #include "taa_bin.h"
+#endif
 #include "taa_off.h"
 #include "../lsfg/taa_k.h"
 _Static_assert(MH_SUB_DATA + sizeof(struct sub_area) <= MH_TAA_DATA, "taa: area em cima dos dados do sub");

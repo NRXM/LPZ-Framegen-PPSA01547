@@ -2,17 +2,18 @@
 /* Menoli mihawk - MihawkGen running inside the game. State shared between the blob and the injector. */
 #pragma once
 #include <stdint.h>
-/* State page: RVA 0xDC86000, a free bss page (other payloads use it only from 0xDC86F00 on).
- * Page choice and map by Kuri - LPZ. */
-#define MH_STATE_ADDR (0x400000ULL + 0xDC86000ULL)
+#include "../shared/game_build.h"
+/* State area, free bss memory of the game: address per game version in shared/game_build.h (page choice for 01.002.001 by Kuri - LPZ;
+ * blob/sub/sub0/taa carry it as a constant: tools/port_blobs.py). */
+#define MH_STATE_ADDR GB_STATE_VA
 /* the blob has no fixed address: it lives at the end of the game's .eh_frame (shared/ehcave.h); main.c defines MH_BLOB_ADDR */
 #define MH_BLOB_MAX   0x1900ULL   /* = EH_BLOB_MAX */
 #define MH_MAGIC      0x38304C4F4E454D4DULL /* "MMENOL08" */
-#define MH_FMT_ADDR   (0x400000ULL + 0xE7BBA94)
+#define MH_FMT_ADDR   (0x400000ULL + GB_DISP_FMT)
 #define MH_OFF_STREAM 0x70000ULL            /* same as MP_OFF_STREAM in pipe.h */
 #define MH_STREAM_SLOT 0x8000ULL            /* streams: k=0, k=1, snapshot */
-#define MH_PAD_GOT    (0x400000ULL + 0xa3ea780)
-#define MH_RATE_GOT   (0x400000ULL + 0xa3eaab8)   /* sceVideoOutSetFlipRate in the game's GOT (NID CBiu4mCE1DA) */
+#define MH_PAD_GOT    (0x400000ULL + GB_GOT_PAD)
+#define MH_RATE_GOT   (0x400000ULL + GB_GOT_RATE)   /* sceVideoOutSetFlipRate in the game's GOT (NID CBiu4mCE1DA) */
 #define MH_OFF_UI     0xC0000ULL            /* same as MP_OFF_UI */
 #define MH_UI_ROWS 16
 #define MH_UI_COLS 44
@@ -46,7 +47,7 @@ struct mh_state {
   /* queue limiter (latency): before the frame, wait until pending <= fila_max (0 = off) */
   uint64_t fn_usleep; int32_t fila_max, pad8; uint64_t lat_waits, lat_wait_us, lat_timeouts;
   struct { uint64_t tsc, flips, last_flip_tsc; uint32_t pending, curbuf, idx, gcq, wait_us, pend_after; uint32_t pad_age; uint16_t pad_cnt, pad_thr; } ring[32];   /* pad_age: rdtsc from the last pad read to this flip; pad_cnt: reads since the previous flip; pad_thr: 1 = same thread as the flip */
-  /* pad: hook on the game's scePadReadState (GOT 0xa3ea780) */
+  /* pad: hook on the game's scePadReadState (GB_GOT_PAD) */
   uint64_t fn_padread; uint32_t pad_buttons, pad_seq, pad_or, menu_open, pad_masked, pad_rc;
   uint8_t pad_sticks[4];
   /* menu: frame generation on/off, button combos hidden from the game, sharpness, menu text */

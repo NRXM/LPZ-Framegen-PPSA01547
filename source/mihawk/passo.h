@@ -7,7 +7,7 @@
  * every frame counts its real time. The 1/15 s maximum (after a pause or a load) is the game's own and is the same in both. Nothing that
  * paces the frames reads the value: only that timer does, and the game writes it at start and when its graphics settings are applied. */
 #pragma once
-#define PASSO_AT    (0x400000ULL + 0xabab4a0ULL)   /* data segment, 4 bytes, aligned */
+#define PASSO_AT    (0x400000ULL + GB_PASSO)   /* data segment, 4 bytes, aligned */
 #define PASSO_STOCK 0x3d088889u   /* 1/30 s */
 #define PASSO_MED   0x39aec33eu   /* 1/3000 s */
 #define PASSO_OURS  "/data/lpz/passo_nosso"   /* pid of the game where the measured value is ours (if LPZ is restarted with the game open) */

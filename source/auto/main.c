@@ -17,6 +17,7 @@
 #include <signal.h>
 #include <ps5/kernel.h>
 #include "../shared/lpz_notify.h"
+#include "../shared/game_build.h"
 #include "../shared/power_state.h"   /* (0070) repouso */
 typedef struct { uint32_t app_id; uint64_t u1; uint32_t app_type; char title_id[10]; char u2[0x3c]; } app_info_t;
 int sceKernelGetAppInfo(pid_t pid, app_info_t *info);
@@ -30,7 +31,7 @@ static pid_t find_game(void) {
   void *buf = malloc(sz); if (!buf || sysctl(mib, 4, buf, &sz, NULL, 0)) return -1;
   for (char *p = buf; p < (char *)buf + sz;) { struct kinfo_proc *ki = (struct kinfo_proc *)p; p += ki->ki_structsize;
     app_info_t ai; memset(&ai, 0, sizeof ai);
-    if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && !strcmp(ki->ki_comm, "eboot.bin") && strstr(ai.title_id, "38500")) { found = ki->ki_pid; break; } }
+    if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && !strcmp(ki->ki_comm, "eboot.bin") && gb_title_ok(ai.title_id)) { found = ki->ki_pid; break; } }
   free(buf); return found;
 }
 static intptr_t sym(pid_t pid, const char *lib, const char *name) {
@@ -92,7 +93,7 @@ static int game_suspended(pid_t pid) {
 /* estado da rotina do 3o buffer (boot3): 2 = pronto, 3 = jogo em HDR (nada acrescentado; frame gen nao roda em HDR ainda) */
 static uint32_t third_buffer_state(pid_t pid) {
   if (game_leaving(pid)) return 0;   /* (0008) */
-  uint32_t st = 0; kernel_proc_copyout(pid, BASE + 0xE7C6F80, &st, 4); return st;
+  uint32_t st = 0; kernel_proc_copyout(pid, BASE + GB_CAVE_STATE, &st, 4); return st;
 }
 /* o desbloqueador (FPS Unlocker: FPS 30, resolucao, sombras, volumetricos, motion blur, correcoes) ja roda? */
 static int unlocker_running(void) {
@@ -294,16 +295,16 @@ int main(void) {
       if (st == 3) { hdr = 1; break; }
       idle(1);
     }
-    { uint8_t fm = 0; if (find_game() == pid) kernel_proc_copyout(pid, BASE + 0xE7BBA94, &fm, 1);   /* (0042) o formato real da tela */
+    { uint8_t fm = 0; if (find_game() == pid) kernel_proc_copyout(pid, BASE + GB_DISP_FMT, &fm, 1);   /* (0042) o formato real da tela */
       snprintf(line, sizeof line, "ciclo %d: jogo pid=%d 3o buffer=%d tela=%s", ciclo, pid, ok, fm == 24 ? "HDR" : fm == 28 ? "SDR" : "?"); logf2(line); }
-    if (ok) { uint32_t ax[2] = {0}; kernel_proc_copyout(pid, BASE + 0xE7C6F80 + 0x28, ax, sizeof ax);   /* (0037) */
+    if (ok) { uint32_t ax[2] = {0}; kernel_proc_copyout(pid, BASE + GB_CAVE_STATE + 0x28, ax, sizeof ax);   /* (0037) */
       snprintf(line, sizeof line, "ciclo %d: 2a saida de video do jogo=%s, entrada dela %s", ciclo, ax[1] ? "LIGADA" : "desligada",
                ax[0] == 2 ? "devolvida" : ax[0] == 1 ? "NAO devolvida" : "(rotina antiga)"); logf2(line); }
     if (!ok) {   /* (0036) o motivo por extenso, com o registro da rotina do 3o buffer */
-      uint32_t g[10] = {0}; if (find_game() == pid) kernel_proc_copyout(pid, BASE + 0xE7C6F80, g, sizeof g);
+      uint32_t g[10] = {0}; if (find_game() == pid) kernel_proc_copyout(pid, BASE + GB_CAVE_STATE, g, sizeof g);
       snprintf(line, sizeof line, "ciclo %d: registro do 3o buffer: estado=%u indice=%u rc_alloc=%d rc_map=%d count=%u opcoes=%u (esperou %d s)",
                ciclo, g[0], g[1], (int)g[6], (int)g[7], g[8], g[9], waited); logf2(line);
-      { uint32_t ax[2] = {0}; if (find_game() == pid) kernel_proc_copyout(pid, BASE + 0xE7C6F80 + 0x28, ax, sizeof ax);   /* (0037) */
+      { uint32_t ax[2] = {0}; if (find_game() == pid) kernel_proc_copyout(pid, BASE + GB_CAVE_STATE + 0x28, ax, sizeof ax);   /* (0037) */
         snprintf(line, sizeof line, "ciclo %d: 2a saida de video=%u entrada=%u", ciclo, ax[1], ax[0]); logf2(line); }
       const char *why = hdr ? "jogo em HDR e a rotina sem o modo HDR (boot3 antigo?)"
                       : find_game() != pid || game_leaving(pid) ? "o jogo fechou antes de registrar os buffers de tela"

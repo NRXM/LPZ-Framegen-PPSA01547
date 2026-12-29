@@ -28,12 +28,24 @@ static int game_gone(pid_t pid);
 static uint64_t g_blob_addr;
 #define MH_BLOB_ADDR g_blob_addr
 #include "pipe.h"
+#if LPZ_GAME == 1003
+#include "blob_bin_1003.h"   /* tools/port_blobs.py */
+#else
 #include "blob_bin.h"
+#endif
 #include "blob_off.h"
 #include "sub.h"        /* hooks on the game's command-list calls (vector copy, diagnostics) */
+#if LPZ_GAME == 1003
+#include "sub_bin_1003.h"   /* tools/port_blobs.py */
+#else
 #include "sub_bin.h"
+#endif
 #include "sub_off.h"
+#if LPZ_GAME == 1003
+#include "sub0_bin_1003.h"   /* tools/port_blobs.py */
+#else
 #include "sub0_bin.h"
+#endif
 #include "sub0_off.h"
 #include "font_bin.h"
 #include "overlay_k.h"   /* FPS counter pass */
@@ -221,7 +233,7 @@ static pid_t find_game(void) {
   void *buf = malloc(sz); if (!buf || sysctl(mib, 4, buf, &sz, NULL, 0)) return -1;
   for (char *p = buf; p < (char *)buf + sz;) { struct kinfo_proc *ki = (struct kinfo_proc *)p; p += ki->ki_structsize;
     app_info_t ai; memset(&ai, 0, sizeof ai);
-    if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && !strcmp(ki->ki_comm, "eboot.bin") && strstr(ai.title_id, "38500")) { found = ki->ki_pid; break; } }
+    if (!sceKernelGetAppInfo(ki->ki_pid, &ai) && !strcmp(ki->ki_comm, "eboot.bin") && gb_title_ok(ai.title_id)) { found = ki->ki_pid; break; } }
   free(buf); return found;
 }
 static intptr_t sym(pid_t pid, const char *lib, const char *name) {
@@ -235,8 +247,8 @@ static intptr_t sym(pid_t pid, const char *lib, const char *name) {
 #define MG_MAXW 2304u
 #define MG_MAXH 1312u
 #endif
-#define HOOK (BASE + 0x852213b)
-static const uint8_t ORIG[5] = {0xe8, 0xd0, 0x70, 0xa4, 0x00};
+#define HOOK (BASE + GB_FLIP_HOOK)
+static const uint8_t ORIG[5] = GB_FLIP_ORIG;
 static int write_code(pid_t pid, intptr_t addr, const void *buf, size_t len) {
   if (!kernel_proc_copyin(pid, buf, addr, len)) return 0;
   intptr_t pg = addr & ~0x3fffL; size_t n = ((addr + len + 0x3fff) & ~0x3fffL) - pg;
@@ -247,6 +259,9 @@ static int write_code(pid_t pid, intptr_t addr, const void *buf, size_t len) {
   return rc;
 }
 
+/* the game's own TAA2U::Update (not patched by anyone): right shape and it reads the game's 2/3 */
+static int res_is_orig(pid_t pid, const uint8_t c[18]) {
+  uint32_t k = 0; return gb_res_shape(c) && !kernel_proc_copyout(pid, BASE + gb_res_k_rva(c), &k, 4) && k == 0x3f2aaaabu; }
 /* GFX10 descriptors */
 static uint64_t g_va, g_game[2], g_gen;
                                    /* g_hdr (declared before send_report): the game runs in HDR (display format 24) */
@@ -484,6 +499,22 @@ _Static_assert(sizeof SUB <= SUB_ROOM && sizeof SUB0 <= SUB_ROOM, "sub.c does no
 _Static_assert(SUB_EH_OFF >= EH_FOV_OFF + EH_FOV_MAX && SUB_EH_OFF + SUB_ROOM <= EH_SPAN, "sub.c does not fit the rest of the eh_frame cave");
 static const uint8_t *sub_im(int i, size_t *len) { *len = i ? sizeof SUB : sizeof SUB0; return i ? SUB : SUB0; }
 static int sub_code_same(pid_t pid, uint64_t at, const uint8_t *im, size_t len) { static uint8_t ck[SUB_ROOM]; return !kernel_proc_copyout(pid, at, ck, len) && !memcmp(ck, im, len); }
+#if GB_PAD_IS_TEXT   /* 01.003.001: the padding is execute-only and sub.c was reported not to work there (issue #127), so only the .eh_frame cave */
+static uint64_t sub_code_put(pid_t pid, FILE *f) {
+  static int bad; if (bad) return 0;
+  size_t len; const uint8_t *im = sub_im(g_sub_im, &len);
+  if (g_sub_code && sub_code_same(pid, g_sub_code, im, len)) return g_sub_code;
+  uint64_t eh = eh_cave_base(pid, f), at = eh + SUB_EH_OFF;
+  if (!g_sub_code) { g_sub_im = gancho_want() != 0;
+    /* ours from an earlier start in this same game session, either image: the game may be running it, never write over it */
+    for (int k = 0; eh && k < 2; k++) { int i = k ? !g_sub_im : g_sub_im; im = sub_im(i, &len);
+      if (sub_code_same(pid, at, im, len)) { g_sub_im = i; g_sub_code = at; fprintf(f, "envio: codigo %d ja estava em %#lx\n", i, at); return at; } }
+    im = sub_im(g_sub_im, &len); }
+  int wr = -1; if (eh && !eh_make_exec(pid, eh, EH_TRIES, f)) wr = eh_write(pid, at, im, len);
+  fprintf(f, "envio: codigo %d (%u bytes) na cova do .eh_frame %#lx rc=%d\n", g_sub_im, (unsigned)len, at, wr);
+  if (wr) { bad = 1; fprintf(f, "envio: nenhum lugar para o codigo (%u bytes)\n", (unsigned)len); return 0; }
+  return g_sub_code = at; }
+#else
 static uint64_t sub_code_put(pid_t pid, FILE *f) {
   static int bad; if (bad) return 0;
   size_t len; const uint8_t *im = sub_im(g_sub_im, &len); uint64_t code = 0, eh = 0;
@@ -507,6 +538,7 @@ static uint64_t sub_code_put(pid_t pid, FILE *f) {
     if (!wr) code = eh + SUB_EH_OFF; }
   if (!code) { bad = 1; fprintf(f, "envio: nenhum lugar para o codigo (%u bytes)\n", (unsigned)len); return 0; }
   g_sub_code = code; return code; }
+#endif
 /* (RC24) rhythm routines (sub.c rit_pad / rit_flip): the anti-lag and what each stage takes. tune "antilag" (live): us fixed
  * (0..10000) or -1 = automatic, up to 5 ms (default). As before only with the XRS engine and Latency reduction On. */
 static uint64_t g_rit_stg; static uint32_t g_rit_i; static struct rit g_rit;
@@ -930,8 +962,8 @@ static void trip_report(FILE *f, int t, struct mh_state *s) {
 struct disp_id { uint64_t b0, b1; uint32_t reset, cave; uint8_t fmt; };   /* reset: only byte 0xE3BDD40 */
 static int disp_read(pid_t pid, struct disp_id *d) {
   memset(d, 0, sizeof *d);
-  return !kernel_proc_copyout(pid, BASE + 0xE3BEE20, &d->b0, 8) && !kernel_proc_copyout(pid, BASE + 0xE3BEE40, &d->b1, 8) &&
-         !kernel_proc_copyout(pid, BASE + 0xE3BDD40, &d->reset, 1) && !kernel_proc_copyout(pid, BASE + 0xE7C6F80, &d->cave, 4) &&
+  return !kernel_proc_copyout(pid, BASE + GB_DISP_BUF0, &d->b0, 8) && !kernel_proc_copyout(pid, BASE + GB_DISP_BUF0 + 32, &d->b1, 8) &&
+         !kernel_proc_copyout(pid, BASE + GB_DISP_RESET, &d->reset, 1) && !kernel_proc_copyout(pid, BASE + GB_CAVE_STATE, &d->cave, 4) &&
          !kernel_proc_copyout(pid, MH_FMT_ADDR, &d->fmt, 1);
 }
 /* At start the game may switch SDR/HDR and rebuild the display buffers a few times (idea from gk-lpz-lsfg).
@@ -1148,7 +1180,7 @@ static int lsfg_upload(pid_t pid, FILE *f, struct mh_state *s) {
   uint32_t emw, emh; ext_max(g_lp, &emw, &emh); if (emh != 1452u && emh != 2160u) emh += 16;   /* +16: provisional loading-screen texture at 60% (2304x1312) */
   if (g_lp->need_ext && (!g_ext_addr[0] || !g_ext_addr[1] || g_ext_w[0] > emw || g_ext_h[0] > emh)) {
     fprintf(f, "vetores do jogo: texturas fora do previsto (%ux%u)\n", g_ext_w[0], g_ext_h[0]);
-    g_why = " - this console or game version isn't supported (PS5 Pro and game 1.002.002 aren't)";
+    g_why = " - this console or game version isn't supported (this build is for game " GB_NAME " on a base PS5)";
     /* with VI-Patch's 1080p option on, the notice says what to change */
     if (vi_on("1080p")) { g_why = " - set 1080p=0 in /data/vi-patch/vipatch.txt and restart the game";   /* the file may be left over from an old VI-Patch */ fprintf(f, "  (VI-Patch com 1080p ligado: aviso pede para desligar)\n"); }
     remove("/data/lpz/modo_em_teste");   /* deliberate refusal, not a crash (the crash guard must not switch modes) */
@@ -1559,7 +1591,7 @@ static void combo_ramp_tick(pid_t pid, FILE *f, int t) {
   struct timespec ns; clock_gettime(CLOCK_MONOTONIC, &ns); double now = ns.tv_sec + ns.tv_nsec * 1e-9, dt = tl > 0 ? now - tl : 0; tl = now;
   if (dt > 0.25) dt = 0.25;
   float cam[16]; int steady = 0;
-  if (!kernel_proc_copyout(pid, 0xDC26970ULL, cam, sizeof cam)) {
+  if (!kernel_proc_copyout(pid, GB_CAM_VA, cam, sizeof cam)) {
     float d = fabsf(cam[4] - fw[0]) + fabsf(cam[5] - fw[1]) + fabsf(cam[6] - fw[2]); fw[0] = cam[4]; fw[1] = cam[5]; fw[2] = cam[6];
     if (d > 0.01f) ts = now; steady = now - ts >= 0.3; }
   int v = tune_num("combo_veic", 0.0f) >= 0.5f; g_cb_veh = v;
@@ -1583,8 +1615,8 @@ static void veh_probe(pid_t pid, FILE *f, int t) {
   static int tl = -100, vp = -1; int v = tune_num("combo_veic", 0.0f) >= 0.5f;
   if (t - tl < 10 && v == vp) return; tl = t; vp = v;
   uint64_t dirp = 0, tgt = 0; uint32_t h[4] = {0}; float a[3] = {0}, b[3] = {0}, c[16] = {0};
-  if (kernel_proc_copyout(pid, 0xEBC6D38ULL, &dirp, 8) || dirp <= 0x10000) { fprintf(f, "t=%d veiculo? sem diretor da camera\n", t); return; }
-  kernel_proc_copyout(pid, dirp + 0x130, &tgt, 8); kernel_proc_copyout(pid, 0xDC26970ULL, c, sizeof c);
+  if (kernel_proc_copyout(pid, (GB_CAMDIR_VA + 0x38), &dirp, 8) || dirp <= 0x10000) { fprintf(f, "t=%d veiculo? sem diretor da camera\n", t); return; }
+  kernel_proc_copyout(pid, dirp + 0x130, &tgt, 8); kernel_proc_copyout(pid, GB_CAM_VA, c, sizeof c);
   if (tgt > 0x10000) { kernel_proc_copyout(pid, tgt, h, 16); kernel_proc_copyout(pid, tgt + 0x1c0, a, 12); kernel_proc_copyout(pid, tgt + 0x6c0, b, 12); }
   float da = sqrtf((a[0] - c[12]) * (a[0] - c[12]) + (a[1] - c[13]) * (a[1] - c[13]) + (a[2] - c[14]) * (a[2] - c[14]));
   float db = sqrtf((b[0] - c[12]) * (b[0] - c[12]) + (b[1] - c[13]) * (b[1] - c[13]) + (b[2] - c[14]) * (b[2] - c[14]));
@@ -2248,8 +2280,10 @@ static void sync_tick(pid_t pid, FILE *f, struct mh_state *s, int t) {
 #endif
     q9 = c2[0]; q10 = c2[1];
   }
+#if GB_HAS_DIAG_RVAS
   { static int sd; if (!sd && t >= 60) { sd = 1; float sx = 0, sg = 0; kernel_proc_copyout(pid, BASE + 0xd799844ULL, &sx, 4); kernel_proc_copyout(pid, BASE + 0xbe86bb8ULL, &sg, 4);
       fprintf(f, "t=%d sombra do sol: fator do jogo %.3f, em uso %.3f (so leitura)\n", t, sx, sg); } }   /* (RC21d) the cascade split distances are multiplied by it */
+#endif
   if (t % 5 == 0 && g_sync_md > 0) {
     static uint32_t p9, p10; uint32_t c[3] = {0, 0, 0}; kernel_proc_copyout(pid, g_va + g_lp->off_ui + 409 * 4, c, 12);
     uint32_t a = c[0] - p9, b = c[1] - p10; p9 = c[0]; p10 = c[1]; if (a < 100000u && b < 100000u) { g_rep_ok += a; g_rep_bad += b; }   /* (RC21d) for LPZ_report.txt */
@@ -2669,7 +2703,7 @@ static void capture(pid_t pid, FILE *f, struct mh_state *s) {
 static void diag_pausa(pid_t pid, FILE *f, int t) {
   static int nfile = 0, last_t = -100, have = 0; static uint64_t pobj = 0, plist = 0; static uint8_t prev[4096];
   if (nfile >= 3 || !dev_on("/data/lpz/diag_pausa_on")) return;
-  const uint64_t G = BASE + 0xe76f518ULL;
+  const uint64_t G = BASE + GB_PAUSE_UI;
   static int why_prev = -1; int why = 0;
 #define DIAG_WHY(n) do { why = (n); if (why != why_prev) { fprintf(f, "t=%d diag pausa: parou no passo %d (G=%#lx vp=%#lx cnt=%u)\n", t, why, G, vp, cnt); why_prev = why; } return; } while (0)
   uint64_t vp = 0; uint16_t cnt = 0;
@@ -2765,19 +2799,19 @@ static void tune_tick(pid_t pid, FILE *f, struct mh_state *s, int t) {
     if (!has_cam) mg = 0;
     if (ei >= 0) kernel_proc_copyout(pid, lp_img_addr(ei) + 20 * 4, &cp[7], 4);   /* zp = EXTB e[20] */
     uint32_t pw[12]; memcpy(pw, cp, sizeof pw); pw[0] = (uint32_t)cp[0] | (cglob ? 0x20u : 0u) | (ccoast ? 0x40u : 0u) | (csuave ? 0u : 0x80u) | (cext ? 0u : 0x100u); pw[9] = mg; pw[10] = (uint32_t)cp[10];
-    kernel_proc_copyin(pid, pw, 0xEBC6D00ULL, sizeof pw);
-    kernel_proc_copyin(pid, &ctest, 0xEBC6D34ULL, 4);
+    kernel_proc_copyin(pid, pw, GB_CAMDIR_VA, sizeof pw);
+    kernel_proc_copyin(pid, &ctest, (GB_CAMDIR_VA + 0x34), 4);
     { static int mg_prev = -1, ct_prev = -1; if ((int)(mg != 0) != mg_prev || (int)ctest != ct_prev) { fprintf(f, "t=%d cam: rotina %s, teste=%u\n", t, mg ? "LIGADA" : "parada", ctest); mg_prev = mg != 0; ct_prev = (int)ctest; } }
     struct { uint32_t calls, have; float pfx, pfy, v, K, th, D; uint32_t steady, lastst, ncut, nlearn; float nearv, vprev; uint32_t ri; uint8_t sh[4]; float raw[24];
              uint32_t rsite; float dm; struct { uint8_t stk, rel, creq, fl; int16_t v, th; } ev[16]; int16_t pv[16]; uint8_t sy[16]; float pfz; uint8_t evpad[4]; } cs;
-    kernel_proc_copyout(pid, 0xEBC6D40ULL, &cs, sizeof cs);
+    kernel_proc_copyout(pid, (GB_CAMDIR_VA + 0x40), &cs, sizeof cs);
     /* Saved vertical limit: the camera learns where the game stops by itself (raw[10] up, raw[11] down, sine of
      * the pitch). On the first pass load the value saved in /data/lpz/cam_lim.txt; save whenever a new one is learned. */
     { static int ld = 0; static float sv[2];
       if (!ld && mg) { ld = 1; FILE *lf = fopen("/data/lpz/cam_lim.txt", "r"); float a2[2] = {0, 0};
         if (lf) { if (fscanf(lf, "%f %f", &a2[0], &a2[1]) != 2) a2[0] = a2[1] = 0; fclose(lf); }
         for (int i = 0; i < 2; i++) if ((i ? -a2[i] : a2[i]) > 0.59f && (i ? -a2[i] : a2[i]) < 1.0f && cs.raw[10 + i] == 0) {
-          kernel_proc_copyin(pid, &a2[i], 0xEBC6D80ULL + (10 + i) * 4, 4); cs.raw[10 + i] = a2[i]; }
+          kernel_proc_copyin(pid, &a2[i], (GB_CAMDIR_VA + 0x80) + (10 + i) * 4, 4); cs.raw[10 + i] = a2[i]; }
         sv[0] = cs.raw[10]; sv[1] = cs.raw[11];
         fprintf(f, "t=%d cam: limite vertical salvo: sobe %.3f desce %.3f\n", t, sv[0], sv[1]); }
       if (ld && (cs.raw[10] != sv[0] || cs.raw[11] != sv[1])) { sv[0] = cs.raw[10]; sv[1] = cs.raw[11];
@@ -2794,7 +2828,7 @@ static void tune_tick(pid_t pid, FILE *f, struct mh_state *s, int t) {
     if (t % 10 == 1) fprintf(f, "t=%d cam: quadro dir %.3f %.3f %.3f | frente %.3f %.3f %.3f | cima %.3f %.3f %.3f | pos %.1f %.1f %.1f | fov %.2f %.3f\n", t,
       cs.raw[0], cs.raw[1], cs.raw[2], cs.raw[4], cs.raw[5], cs.raw[6], cs.raw[8], cs.raw[9], cs.raw[10], cs.raw[12], cs.raw[13], cs.raw[14], cs.raw[20], cs.raw[21]);
     { /* /data/lpz/cam_dump (N) -> N copies (1 per second) of the camera object (director) and its target */
-      static int left = -1, k = 0; uint64_t dirp = 0; kernel_proc_copyout(pid, 0xEBC6D38ULL, &dirp, 8);
+      static int left = -1, k = 0; uint64_t dirp = 0; kernel_proc_copyout(pid, (GB_CAMDIR_VA + 0x38), &dirp, 8);
       if (left < 0) { FILE *df = dev_open("/data/lpz/cam_dump"); if (df) { if (fscanf(df, "%d", &left) != 1) left = 8; fclose(df); remove("/data/lpz/cam_dump"); mkdir("/data/lpz/camdump", 0777); k = 0; } }
       if (left > 0 && dirp > 0x10000) {
         static uint8_t buf[0x2000]; uint64_t base = dirp - 0x740, tgt = 0; char fn[64];
@@ -2805,7 +2839,7 @@ static void tune_tick(pid_t pid, FILE *f, struct mh_state *s, int t) {
         fprintf(f, "t=%d cam: copia %d diretor=%#lx rc=%d alvo=%#lx rc=%d frente %.3f %.3f\n", t, k, base, r1, tgt, r2, cs.raw[4], cs.raw[5]);
         k++; if (--left == 0) left = -1; }
     }
-    { uint32_t rs = 0; (void)csite; kernel_proc_copyin(pid, &rs, 0xEBC6DE0ULL, 4); }   /* camsite N = turn recording [N] */
+    { uint32_t rs = 0; (void)csite; kernel_proc_copyin(pid, &rs, (GB_CAMDIR_VA + 0xE0), 4); }   /* camsite N = turn recording [N] */
     (void)clog;
     if (cs.nlearn == 1) {   /* frozen ring: write the 16 frames (oldest first) and release */
       FILE *ef = fopen("/data/lpz/cam_evento.txt", "a");
@@ -2819,7 +2853,7 @@ static void tune_tick(pid_t pid, FILE *f, struct mh_state *s, int t) {
           for (int j = 0; j < 16; j++) { int q = (pi + j) & 15; fprintf(ef, "    %3d %d %d %2d\n", pr[q][0], pr[q][1] & 3, (pr[q][1] >> 2) & 1, pr[q][1] >> 3); } }
 #endif
         fclose(ef); }
-      uint32_t z = 0; kernel_proc_copyin(pid, &z, 0xEBC6D6CULL, 4); }
+      uint32_t z = 0; kernel_proc_copyin(pid, &z, (GB_CAMDIR_VA + 0x6C), 4); }
   }
 #endif
   { int cw = (fx_combo(gen) && !drv_lossless()) || cbk >= 0.5f;
@@ -3322,15 +3356,14 @@ static void diag_luz(pid_t pid, FILE *f, int t) {
 static int res_step_pct(int k) { static const int ST[3] = {60, 55, 50}; int b = RES_VAL[g_res_boot], n = 0; if (!k) return b;
   for (int i = 0; i < 3; i++) if (ST[i] < b && ++n == k) return ST[i]; return -1; }
 static void res_auto_write(pid_t pid, FILE *f, int t, int pct, int down) {
-  static const uint8_t RO[18] = {0xc4, 0xe2, 0x79, 0x18, 0x05, 0x23, 0x0c, 0x99, 0x03, 0xc5, 0xf8, 0x13, 0x87, 0x90, 0x00, 0x00, 0x00, 0xc3};
   static const uint8_t RT[13] = {0x89, 0x87, 0x90, 0x00, 0x00, 0x00, 0x89, 0x87, 0x94, 0x00, 0x00, 0x00, 0xc3};
   uint8_t want[18], cur[18]; float fv = pct / 100.0f;
   want[0] = 0xb8; memcpy(want + 1, &fv, 4); memcpy(want + 5, RT, 13);
   if (g_game_paused || find_game() != pid) return;
-  if (kernel_proc_copyout(pid, BASE + 0x62eadc0u, cur, 18) || !(!memcmp(cur, RO, 18) || (cur[0] == 0xb8 && !memcmp(cur + 5, RT, 13)))) return;   /* another patch: leave it */
+  if (kernel_proc_copyout(pid, BASE + GB_RES_FN, cur, 18) || !(res_is_orig(pid, cur) || (cur[0] == 0xb8 && !memcmp(cur + 5, RT, 13)))) return;   /* another patch: leave it */
   if (!memcmp(cur, want, 18)) return;
   int frozen = !kill(pid, SIGSTOP); g_self_stop = frozen; if (!frozen) { g_self_stop = 0; return; }
-  if (!kernel_proc_copyout(pid, BASE + 0x62eadc0u, cur, 18) && (!memcmp(cur, RO, 18) || (cur[0] == 0xb8 && !memcmp(cur + 5, RT, 13)))) write_code(pid, BASE + 0x62eadc0u, want, 18);
+  if (!kernel_proc_copyout(pid, BASE + GB_RES_FN, cur, 18) && (res_is_orig(pid, cur) || (cur[0] == 0xb8 && !memcmp(cur + 5, RT, 13)))) write_code(pid, BASE + GB_RES_FN, want, 18);
   kill(pid, SIGCONT); g_self_stop = 0;
   (void)f; (void)t; (void)down;
 }
@@ -3403,31 +3436,35 @@ static void enforce_needs(pid_t pid, FILE *f, uint64_t calls) {
   static uint64_t last_calls;
   int alive = calls != last_calls; last_calls = calls;
   if (!alive || find_game() != pid) return;
-  static const uint32_t MB_RVA[2] = {0x4067792u, 0x64bbf36u};
+  static const uint32_t MB_RVA[2] = {GB_MB_RVA0, GB_MB_RVA1};
   static const uint8_t MB_ORIG[6] = {0x8a, 0x80, 0x28, 0x05, 0x00, 0x00}, MB_PATCH[6] = {0x30, 0xc0, 0x90, 0x90, 0x90, 0x90};
-  static const uint8_t RES_ORIG[18] = {0xc4, 0xe2, 0x79, 0x18, 0x05, 0x23, 0x0c, 0x99, 0x03, 0xc5, 0xf8, 0x13, 0x87, 0x90, 0x00, 0x00, 0x00, 0xc3};
+#if GB_HAS_SMALL_OUTPUT
+  static const uint8_t RES_ORIG[18] = {0xc4, 0xe2, 0x79, 0x18, 0x05, 0x23, 0x0c, 0x99, 0x03, 0xc5, 0xf8, 0x13, 0x87, 0x90, 0x00, 0x00, 0x00, 0xc3};   /* 01.002.001 */
+#endif
   static const uint8_t RES_TAIL[13] = {0x89, 0x87, 0x90, 0x00, 0x00, 0x00, 0x89, 0x87, 0x94, 0x00, 0x00, 0x00, 0xc3};
   float fv = (g_res_auto == 1 && g_res_low && res_step_pct(g_res_low) > 0 ? res_step_pct(g_res_low) : RES_VAL[g_res_boot]) / 100.0f;   /* (RC9) dynamic step */
   uint8_t want[18]; want[0] = 0xb8; memcpy(want + 1, &fv, 4); memcpy(want + 5, RES_TAIL, 13);
   /* the scale boot3 used: native = res1440n_pct; 1440p output without native = res_1440 below 2/3, else the
    * game's (67 = original, never above) */
+#if GB_HAS_SMALL_OUTPUT
   if (lp_out_1080() && g_native) { fv = res1080n_pct() / 100.0f; memcpy(want + 1, &fv, 4); }   /* same rule as boot3 */
   else if (lp_out_1440() && g_native) { fv = res1440n_pct() / 100.0f; memcpy(want + 1, &fv, 4); }
   else if (lp_out_1440()) { if (res1440_pct() >= 67) memcpy(want, RES_ORIG, 18); else { fv = res1440_pct() / 100.0f; memcpy(want + 1, &fv, 4); } }
+#endif
   uint8_t cur[18]; int fix_mb[2] = {0, 0}, fix_res = 0;
   static int nat = -1; if (nat < 0) nat = dev_on("/data/lpz/nativa_on"); /* test file: the scale is left alone. (RC9) res_auto file no longer used: Dynamic resolution is a menu setting */
   for (int i = 0; i < 2; i++) if (!kernel_proc_copyout(pid, BASE + MB_RVA[i], cur, 6) && !memcmp(cur, MB_ORIG, 6)) fix_mb[i] = 1;
-  if (!nat && !kernel_proc_copyout(pid, BASE + 0x62eadc0u, cur, 18) && memcmp(cur, want, 18) &&
-      (!memcmp(cur, RES_ORIG, 18) || (cur[0] == 0xb8 && !memcmp(cur + 5, RES_TAIL, 13)))) fix_res = 1;
+  if (!nat && !kernel_proc_copyout(pid, BASE + GB_RES_FN, cur, 18) && memcmp(cur, want, 18) &&
+      (res_is_orig(pid, cur) || (cur[0] == 0xb8 && !memcmp(cur + 5, RES_TAIL, 13)))) fix_res = 1;
   if (!fix_mb[0] && !fix_mb[1] && !fix_res) return;
   if (g_game_paused) return;   /* game suspended: leave it */
   int frozen = !kill(pid, SIGSTOP); g_self_stop = frozen;   /* the freeze is ours: copies continue */
   if (!frozen || find_game() != pid) { if (frozen) kill(pid, SIGCONT); g_self_stop = 0; return; }   /* did not freeze or the game is exiting: give up */
   /* with the game stopped, check again: write only if the bytes are still the expected ones */
   for (int i = 0; i < 2; i++) if (fix_mb[i] && (kernel_proc_copyout(pid, BASE + MB_RVA[i], cur, 6) || memcmp(cur, MB_ORIG, 6))) fix_mb[i] = 0;
-  if (fix_res && (kernel_proc_copyout(pid, BASE + 0x62eadc0u, cur, 18) || !(!memcmp(cur, RES_ORIG, 18) || (cur[0] == 0xb8 && !memcmp(cur + 5, RES_TAIL, 13))))) fix_res = 0;
+  if (fix_res && (kernel_proc_copyout(pid, BASE + GB_RES_FN, cur, 18) || !(res_is_orig(pid, cur) || (cur[0] == 0xb8 && !memcmp(cur + 5, RES_TAIL, 13))))) fix_res = 0;
   for (int i = 0; i < 2; i++) if (fix_mb[i]) write_code(pid, BASE + MB_RVA[i], MB_PATCH, 6);
-  if (fix_res) write_code(pid, BASE + 0x62eadc0u, want, 18);
+  if (fix_res) write_code(pid, BASE + GB_RES_FN, want, 18);
   kill(pid, SIGCONT); g_self_stop = 0;
   if (!fix_mb[0] && !fix_mb[1] && !fix_res) return;
   g_diag.enforced++;
@@ -3554,18 +3591,18 @@ int main(void) {
   fprintf(f, "pacote do Lossless (/data/lpz/lossless.pack): %s\n", g_pack_msg);
   fprintf(f, "combo (XRS + Lossless): %s%s\n", g_combo_block ? "BLOQUEADO (a ultima sessao com o combo caiu antes de 15 s); " : "", g_has_lsfg ? g_combo_why : "sem pacote");
   if (g_combo_ok) fprintf(f, "combo: memoria: %s\n", g_combo_map);
-  pid_t pid = find_game(); fprintf(f, "lpz framegen mihawk modo=%d pid=%d passes=%d kernels=%d total=%#llx\n", MODE, pid, MP_NPASSES, MP_NKERNELS, MP_OFF_TOTAL);
+  pid_t pid = find_game(); fprintf(f, "build para o jogo " GB_NAME "\n"); fprintf(f, "lpz framegen mihawk modo=%d pid=%d passes=%d kernels=%d total=%#llx\n", MODE, pid, MP_NPASSES, MP_NKERNELS, MP_OFF_TOTAL);
   if (pid < 0) { fclose(f); notify("LPZ: open the game first"); return 1; }
   uint8_t cur[5]; kernel_proc_copyout(pid, HOOK, cur, 5);
   if (memcmp(cur, ORIG, 5)) { fprintf(f, "gancho ocupado\n"); fclose(f); notify("LPZ: hook already in use"); return 1; }
   /* Output size = the game's swapchain: CSettingsManager::ApplySettings copies it to these globals before
    * video starts. With boot3's 1440p/1080p output the pipes of that size are used (1440p support by thegl0w). */
   { uint32_t ow = 0, oh = 0;
-    if (kernel_proc_copyout(pid, BASE + 0xe7bba84, &ow, 4) || kernel_proc_copyout(pid, BASE + 0xe7bba88, &oh, 4)) ow = oh = 0;
+    if (kernel_proc_copyout(pid, BASE + GB_OUT_W, &ow, 4) || kernel_proc_copyout(pid, BASE + GB_OUT_H, &oh, 4)) ow = oh = 0;
     fprintf(f, "saida do jogo (swapchain): %ux%u\n", ow, oh);
     uint32_t mt0[2] = {0, 0};   /* Without the native mode table the game's display buffers are 4K (3840x2160) even when the swapchain says
  * 2560x1440: use the 4K pipes. */
-    int nat0 = !kernel_proc_copyout(pid, BASE + 0x9aaacc0, mt0, 8) && mt0[0] == ow && mt0[1] == oh;
+    int nat0 = !kernel_proc_copyout(pid, BASE + GB_MODE_K, mt0, 8) && mt0[0] == ow && mt0[1] == oh;
     uint8_t fmt0 = 0; kernel_proc_copyout(pid, MH_FMT_ADDR, &fmt0, 1);
     /* HDR (format 24): even with the native table the game draws the display buffers at 4K: use the 4K pipes. */
     if (nat0 && fmt0 == 24 && ((ow == 2560 && oh == 1440) || (ow == 1920 && oh == 1080))) {   /* any TV: in HDR the game draws 4K */
@@ -3591,7 +3628,7 @@ int main(void) {
       if (!lp_out_ok(want_kind())) {   /* saved mode has no pipe at this output: run MihawkGen + Guard */
         fprintf(f, "modo %d sem pipe %dp: fica o MihawkGen + Guard nesta sessao\n", g_set.modo, r); g_set.modo = 7; }
       uint32_t mt[2] = {0, 0};   /* native boot3: the {3840,2160} constant of the video mode table became the output size */
-      g_native = !kernel_proc_copyout(pid, BASE + 0x9aaacc0, mt, 8) && mt[0] == ow && mt[1] == oh;
+      g_native = !kernel_proc_copyout(pid, BASE + GB_MODE_K, mt, 8) && mt[0] == ow && mt[1] == oh;
       fprintf(f, "tabela de modos de video: %ux%u (%s)\n", mt[0], mt[1], g_native ? "nativo: HUD e pos do tamanho da saida" : "tela 4K: HUD e pos em 4K");
       if (g_native) fprintf(f, "nativo: mapa a 60 desligado (mapa grande piscava) e minimapa a 30 (o N+1 no gerado)\n");   /* (RC5) */
       int np = r == 1080 ? res1080n_pct() : res1440n_pct();
@@ -3606,7 +3643,7 @@ int main(void) {
   s.fn_munmap  = sym(pid, "libkernel.sprx", "sceKernelMunmap");
   s.fn_release = sym(pid, "libkernel.sprx", "sceKernelReleaseDirectMemory");
   s.fn_submit  = sym(pid, "libSceAgcDriver.sprx", "sceAgcDriverSubmitDcb");
-  s.fn_setflip = kernel_proc_getlong(pid, BASE + 0xa3eb6c0);
+  s.fn_setflip = kernel_proc_getlong(pid, BASE + GB_GOT_SETFLIP);
   memset(s.stk, 128, sizeof s.stk); s.warp_pct = 0;   /* stick centred until the first read; (RC18) warp strength 0 = what was approved (test console: warp_pct 0) */
   s.pipe_kind = want_kind(); s.size = kind_size(s.pipe_kind); s.mode = MODE; s.ex_order = s.pipe_kind == 10 && !dev_on("/data/lpz/ex_sem_ordem");   /* test: file ex_sem_ordem selects the old order for the EX pipe */
   fprintf(f, "extrapolacao: ordem real-primeiro=%d\n", s.ex_order);
@@ -3616,6 +3653,9 @@ int main(void) {
   s.use_ib = g_ib; s.margin = 128; s.use_grow = 1;
   fprintf(f, "lista por ponteiro (IB)=%d\n", g_ib);
   if (tune_num("taa_cap", 0.0f) >= 0.5f) g_taa_key = 1;   /* (TEST93-TAA) ultima leitura da chave: daqui em diante nao e mais lida */
+#if GB_PAD_IS_TEXT
+  if (g_taa_key) { g_taa_key = 0; fprintf(f, "taa_cap=1: ignorado, a medicao precisa do enchimento do 01.002.001\n"); }
+#endif
   if (g_taa_key) fprintf(f, "taa_cap=1: medicao do upscaler do jogo ARMADA nesta sessao (nada instalado ate o arquivo /data/lpz/capturar_taa)\n");
   s.fn_mmap = sym(pid, "libkernel.sprx", "mmap");
   s.fn_wait = sym(pid, "libSceAgcDriver.sprx", "sceAgcDriverWaitUntilSafeForRendering");
@@ -3626,18 +3666,18 @@ int main(void) {
   s.fila_max = g_set.fila; s.fg_on = g_set.fg; s.veil = 1;
   s.mask_c1 = COMBOS[g_set.c_menu].mask; s.mask_c2 = COMBOS[g_set.c_fg].mask;
   disp_settle(pid, f);
-  for (int i = 0; i < 2; i++) g_game[i] = kernel_proc_getlong(pid, BASE + 0xE3BEE20 + i * 32);
+  for (int i = 0; i < 2; i++) g_game[i] = kernel_proc_getlong(pid, BASE + GB_DISP_BUF0 + i * 32);
   g_disp0_ok = disp_read(pid, &g_disp0) && g_disp0.b0 == g_game[0] && g_disp0.b1 == g_game[1];
   if (!g_disp0_ok) fprintf(f, "tela do jogo mudou durante a leitura: a rotina nao confere a tela nesta sessao\n");
-  uint32_t gst[10]; kernel_proc_copyout(pid, BASE + 0xE7C6F80, gst, sizeof gst);
+  uint32_t gst[10]; kernel_proc_copyout(pid, BASE + GB_CAVE_STATE, gst, sizeof gst);
   g_gen = *(uint64_t *)&gst[2]; s.gen_idx = (int32_t)gst[1];
   fprintf(f, "3o buffer: estado=%u indice=%u va=%#lx; buffers nossos=%u (4o: indice %u, va %#lx)\n", gst[0], gst[1], g_gen,
           (gst[9] & 2) ? 2 : 1, (gst[9] & 2) ? gst[1] + 1 : 0, (gst[9] & 2) ? g_gen + 0x2000000 : 0);
-  { uint32_t mt = 0; kernel_proc_copyout(pid, BASE + 0xE7C6F80 + 0x60, &mt, 4);
+  { uint32_t mt = 0; kernel_proc_copyout(pid, BASE + GB_CAVE_STATE + 0x60, &mt, 4);
     fprintf(f, "3o buffer: memoria tipo %u%s\n", mt, mt == 12 ? " (HDR)" : mt == 11 ? " (SDR)" : " (rotina antiga)");
-    uint32_t rr[2] = {0}; kernel_proc_copyout(pid, BASE + 0xE7C6F80 + 0x64, rr, sizeof rr);
+    uint32_t rr[2] = {0}; kernel_proc_copyout(pid, BASE + GB_CAVE_STATE + 0x64, rr, sizeof rr);
     if (rr[0]) fprintf(f, "3o buffer: o jogo registrou a tela de novo %u vez(es) (ultimo formato %u): o 3o buffer entrou de novo\n", rr[0], rr[1]); }
-  { uint32_t ax[2] = {0}; kernel_proc_copyout(pid, BASE + 0xE7C6F80 + 0x28, ax, sizeof ax);
+  { uint32_t ax[2] = {0}; kernel_proc_copyout(pid, BASE + GB_CAVE_STATE + 0x28, ax, sizeof ax);
     fprintf(f, "2a saida de video do jogo: %s; entrada dela na tabela: %s\n", ax[1] ? "LIGADA" : "desligada",
             ax[0] == 2 ? "devolvida" : ax[0] == 1 ? "guardada, NAO devolvida" : "rotina antiga (sem 0037)"); }
   /* Clear notices: state 0 = boot3 missed the game start; state >3 = another tool wrote to this memory. */
@@ -3682,13 +3722,18 @@ int main(void) {
     for (int t = 0; !ehb && t < EH_TRIES && !game_gone(pid); t++) { usleep(50000); ehb = eh_cave_base(pid, f); }   /* (RC25) */
     if (!ehb || eh_make_exec(pid, ehb, EH_TRIES, f)) { fprintf(f, "area de codigo no .eh_frame indisponivel; nada injetado\n"); return start_fail(pid, f); }
     if (pad_prepare(pid, BLOB, sizeof BLOB, f)) { fprintf(f, "area do blob indisponivel; nada injetado\n"); return start_fail(pid, f); }
-    g_blob_addr = PAD_VA; fprintf(f, "blob em %#lx (enchimento do segmento RO, v1.4.0)\n", g_blob_addr);
+    g_blob_addr = PAD_VA; fprintf(f, "blob em %#lx (%s)\n", g_blob_addr, GB_PAD_IS_TEXT ? "fim da ultima pagina de codigo" : "enchimento do segmento RO, v1.4.0");
     { uint8_t fc[4] = {0}; kernel_proc_copyout(pid, ehb + EH_FOV_OFF, fc, 4);   /* has boot3 already installed the FOV routine? */
-      if (fc[0] == FOV_CODE[0] && fc[1] == FOV_CODE[1]) g_fov_at = ehb + EH_FOV_OFF;
+      if (GB_HAS_FOV && fc[0] == FOV_CODE[0] && fc[1] == FOV_CODE[1]) g_fov_at = ehb + EH_FOV_OFF;
       fprintf(f, "fov do XRS: %s\n", g_fov_at ? "rotina presente" : "sem a rotina (fov desligado)"); } }
+#if GB_PAD_IS_TEXT   /* game code page: write like a hook (protection kept), never across a 4 KB boundary, then compare everything */
+  int rc = 0; for (size_t o = 0, n; o < sizeof BLOB && !rc; o += n) { n = 0x1000 - ((MH_BLOB_ADDR + o) & 0xfff); if (n > sizeof BLOB - o) n = sizeof BLOB - o; rc = write_code(pid, MH_BLOB_ADDR + o, BLOB + o, n); }
+  static uint8_t chk[sizeof BLOB]; memset(chk, 0, sizeof chk); kernel_proc_copyout(pid, MH_BLOB_ADDR, chk, sizeof chk);
+#else
   int rc = eh_write(pid, MH_BLOB_ADDR, BLOB, sizeof BLOB);   /* the area stays executable */
   uint8_t chk[16]; kernel_proc_copyout(pid, MH_BLOB_ADDR, chk, 16);
-  if (rc || memcmp(chk, BLOB, 16)) { fprintf(f, "falha blob\n"); return start_fail(pid, f); }
+#endif
+  if (rc || memcmp(chk, BLOB, sizeof chk)) { fprintf(f, "falha blob\n"); return start_fail(pid, f); }
   uint64_t magic = MH_MAGIC; kernel_proc_copyin(pid, &magic, MH_STATE_ADDR, 8);
   int32_t rel = (int32_t)(MH_BLOB_ADDR - (HOOK + 5));
   uint8_t mine[5] = {0xe8}; memcpy(mine + 1, &rel, 4);
@@ -4120,7 +4165,7 @@ int main(void) {
 #ifdef LPZ_RES_TEST
       if (t % 5 == 3) {   /* test: /data/lpz/res_live = % (40..start-up value); boot3 makes the game read the scale from BASE+0xE7C6FC0. Only lowers, down from the start-up resolution */
         static int boot_pct = -1, prev = -1;
-        const uint64_t RL = BASE + 0xE7C6FC0ULL;
+        const uint64_t RL = BASE + GB_CAVE_STATE + 0x40;
         if (boot_pct < 0) { float f0 = 0; kernel_proc_copyout(pid, RL, &f0, 4);
           boot_pct = (f0 > 0.3f && f0 < 0.7f) ? (int)(f0 * 100.0f + 0.5f) : 0;
           fprintf(f, "t=%d resolucao viva: %s (abertura %d%%)\n", t, boot_pct ? "ligada" : "desligada", boot_pct); }

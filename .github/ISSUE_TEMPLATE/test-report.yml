@@ -33,7 +33,7 @@ body:
     attributes:
       label: Game ID and version
       description: On the PS5, press Options on the game > Information.
-      placeholder: "e.g. PPSA38500, 01.002.001"
+      placeholder: "e.g. PPSA01547, 01.003.001"
     validations:
       required: true
 

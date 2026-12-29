@@ -8,6 +8,28 @@ Frame generation injected into a PS5 game on a jailbroken **base PS5**: the game
 
 *v1.2, MihawkGen, Performance preset. Same 1.5 seconds on both sides, slowed down 4x. Right: 60 FPS with LPZ Framegen, as recorded by the console. Left: the same recording with every other frame left out, which is what 30 FPS looks like. Full-speed comparison of all four modes in the [v1.2 release](https://github.com/Lilpez/LPZ-Framegen/releases/tag/v1.2).*
 
+## This fork: PPSA01547, game version 01.003.001
+
+LPZ Framegen v2.0 by [Lilpez](https://github.com/Lilpez/LPZ-Framegen) ported from PPSA38500 01.002.001 to **PPSA01547 01.003.001**. This is not an official LPZ release: please report problems with it here, not upstream.
+
+> **Not yet run on a console.** The addresses come from people who run this game version (see [credits](#credits-and-license)), and the port was checked on a PC only: see [Porting notes](#porting-notes-01003001). Try it with a save you can lose.
+
+| File in `install/payload/` | For |
+| --- | --- |
+| `lpz_framegen.elf` | game **01.003.001**, PPSA01547 and PPSA38500 |
+| `lpz_framegen_1002.elf` | game **01.002.001**, PPSA01547 and PPSA38500. Same addresses as upstream; only the title check is new |
+
+Load only one of them. The version matters, not the title ID: the wrong file changes nothing in the game and says so.
+
+**Not available on 01.003.001**, because the address is not known yet:
+
+- *Vignette* off, *Field of view*, and native 1440p / 1080p output (always 4K; the PS5 scales it down). The rows are grey in the menu.
+- The fix for the error when closing the game is left out on purpose: that version already has it.
+
+Everything below is upstream's text and describes 01.002.001.
+
+---
+
 Built and tested against one title so far: **PPSA38500**. Three frame generators are available:
 
 - **XRS (Beta)** (built in, the default): LPZ's own engine. It uses the game's motion vectors and depth to build the frame in between.
@@ -170,7 +192,7 @@ Fixes for what you reported on v1.2. Just replace the elf: LPZ cleans up old set
 | --- | --- |
 | Console | Base PS5 (Fat or Slim), jailbroken. Developed on firmware 13.60; testers report it running on 4.03, 7.61, 10.20, 11.60 and 13.40 too. **PS5 Pro is not supported.** |
 | Homebrew | **kstuff** (kernel patches), **elfldr** listening on port **9021**, and **PS5 Payload Manager** to load payloads automatically. |
-| Game | **PPSA38500**, version **01.002.001** (tested). Testers report 01.002.002 working too. Other regions or versions are untested. |
+| Game | This fork: **PPSA01547** or **PPSA38500**, version **01.003.001** (`lpz_framegen.elf`) or **01.002.001** (`lpz_framegen_1002.elf`). Upstream tested PPSA38500 01.002.001. |
 | Display | A 60 Hz TV or monitor. HDR on or off. SDR has more presets (see [HDR](#hdr)). |
 
 **On a PS5 Pro?** Check out [ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg) by Sword, with 40 → 120 frame generation for the Pro.
@@ -379,7 +401,24 @@ Remove LPZ Framegen from PS5 Payload Manager and delete the `/data/lpz/` folder.
 
 Shaders are compiled for gfx1030 with Mesa RADV. The payloads build with the [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk): set `PS5_PAYLOAD_SDK` and compile the injector with `-DMODE=2 -DAUTO -DNO_LSFG`. "Report a problem" needs a private `source/mihawk/report_topic.h` (template in `report_topic.h.example`); without it the build works and the report is disabled.
 
+### Porting notes (01.003.001)
+
+On Linux: `PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk source/build_linux.sh 1003` (or `1002`). It uses the flags of the official v2.0 ELF.
+
+- **`source/shared/game_build.h`** holds every address that depends on the game version, with its source. `-DLPZ_GAME=1003|1002` picks the table.
+- **`source/boot3/mkcave3.py`** generates the third-buffer routine for both versions. For 01.002.001 the result is byte-identical to upstream's.
+- **`source/tools/port_blobs.py`** moves the 01.002.001 addresses inside the prebuilt in-game routines (`blob`, `sub`, `sub0`, `taa`: 307 places). It stops if the number of places is not the expected one or if any instruction changes. One of them is not a plain address: the game camera is read relative to the state area.
+- **Placement:** the main routine goes to the zeroed end of the last code page (0x92C9300) instead of the read-only segment. `sub` goes to the `.eh_frame` cave.
+- **Extra checks at game start:** the four system calls used by the third-buffer routine and the call it replaces are verified before anything is written. Their addresses were derived, not published, so a mistake there should end in "60 FPS couldn't start" instead of a crash.
+
+Checked on a PC (`source/tools/test`): the re-addressed routines behave the same as the originals in an emulator, on the part of the code that random input reaches (about a quarter of `blob`); `boot3` runs against a simulated game memory (applies everything, and refuses a wrong version, a wrong import or a used memory area without writing). Not checked: anything that needs the real game.
+
+Known conflicts: mods that use the memory at 0xEAE1DC0-0xEAE2FFF or 0x92C9300-0x92CABEB. LPZ refuses to start when it finds that memory in use.
+
 ## Credits and license
+
+**01.003.001 port:** **Booskazed** ([upstream issue #127](https://github.com/Lilpez/LPZ-Framegen/issues/127)) for the address table and the three traps of the port; **ViceTuner** (GPL-3.0) for the 01.003.001 build profile.
+
 
 - **MihawkGen** neural frame generation, by **Mihawk**: [github.com/mihawk-99/PS5_MihawkGen](https://github.com/mihawk-99/PS5_MihawkGen) (GPL-3.0-or-later; see `third_party/MihawkGen-LICENSE.md`).
 - **Sword** ([Swordpdf](https://github.com/Swordpdf)), author of [ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg), for ideas shared between both projects.
