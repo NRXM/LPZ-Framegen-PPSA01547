@@ -682,6 +682,7 @@ int main(void) {
 #endif
   if (pid <= 0) { fprintf(g_log, "o jogo nao abriu em 10 min (o launcher dispara de novo)\n"); fclose(g_log); return 1; }   /* (0003) sem aviso: nao e erro */
   fprintf(g_log, "pid=%d achado em %ld ms\n", pid, ms_now() - start);
+  { FILE *v = fopen("/data/lpz/boot3_viu", "w"); if (v) fclose(v); }   /* (fork) tells the launcher that boot3 is alive and saw the game */
   int r = 0, tries = 0;
   for (; tries < 5000; tries++) {                       /* ate ~5 s de tentativas */
     if (game_leaving(pid)) { r = 0; break; }          /* (0008) o jogo fechou no meio */

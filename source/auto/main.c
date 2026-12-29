@@ -48,7 +48,9 @@ static void log_other_titles(void) {
     if (!rc && gb_title_ok(ai.title_id)) continue;
     char t[24]; if (rc) snprintf(t, sizeof t, "rc=%#x", (unsigned)rc); else snprintf(t, sizeof t, "%.10s", ai.title_id);
     int old = 0; for (int i = 0; i < n; i++) old |= !strcmp(seen[i], t); if (old) continue;
-    strcpy(seen[n++], t); char l[128]; snprintf(l, sizeof l, "outro eboot.bin aberto (nao e o jogo do LPZ): pid=%d titulo=%s", ki->ki_pid, t); logf2(l); }
+    strcpy(seen[n++], t); char l[128]; snprintf(l, sizeof l, "outro eboot.bin aberto (nao e o jogo do LPZ): pid=%d titulo=%s", ki->ki_pid, t); logf2(l);
+    if (rc) snprintf(l, sizeof l, "LPZ: a game started, but its title ID can't be read (%s)", t); else snprintf(l, sizeof l, "LPZ: %s started. It is not a game LPZ supports", t);
+    if (rc || !strncmp(t, "PPSA", 4)) notify(l); }
   free(buf);
 }
 static intptr_t sym(pid_t pid, const char *lib, const char *name) {
@@ -281,7 +283,9 @@ int main(void) {
     g_self_skip = 0; self_update();   /* (49) jogo fechado: build nova instalada? */
     { FILE *q = fopen("/data/lpz/boot3_quieto", "w"); if (q) fclose(q); }   /* (0042) boot3 sempre calado no "pronto": o aviso e o do launcher */
     remove("/data/lpz/boot3_avisou");                                       /* (0042) marca de falha ja avisada: vale so para este ciclo */
+    remove("/data/lpz/boot3_viu");
     int r = launch_retry(elf_boot3, elf_boot3_end, 10, -1);   /* (0058) */
+    { static int told; if (r && !told) { told = 1; char m[128]; snprintf(m, sizeof m, "LPZ: can't reach the payload loader on port 9021 (%d). Is elfldr running?", r); notify(m); } }
     snprintf(line, sizeof line, "ciclo %d: boot3 disparado rc=%d", ciclo, r); logf2(line);
     if (r) { if (find_game() > 0) last_pid = find_game(); idle(10); continue; }
     /* 2. espera o jogo abrir e o 3o buffer ser registrado */
@@ -306,8 +310,15 @@ int main(void) {
     /* rede de seguranca: o boot3 congela o jogo (SIGSTOP) para aplicar as correcoes; se ele cair no meio, o jogo
      * ficaria parado para sempre. Nos primeiros 30 s, manda SIGCONT a cada segundo (sem efeito se ja esta rodando). */
     int hdr = 0, waited = 0;
+    snprintf(line, sizeof line, "ciclo %d: jogo achado pid=%d", ciclo, pid); logf2(line);
+    notify("LPZ: game start seen, preparing 60 FPS");   /* (fork) every step shows on screen */
     for (int t = 0; t < 600 && find_game() == pid && !game_leaving(pid); t++, waited = t) {   /* (0008) */
       if (t >= 3 && t < 30) kill(pid, SIGCONT);
+      if (t == 8 && access("/data/lpz/boot3_viu", F_OK)) { logf2("o boot3 nao respondeu: nao esta rodando ou caiu");
+        notify("LPZ: the preparation part (boot3) isn't running. Please send http://<PS5 IP>:7979/log"); }
+      if (t == 90) { uint32_t g[10] = {0}; kernel_proc_copyout(pid, BASE + GB_CAVE_STATE, g, sizeof g); char m[160];
+        snprintf(line, sizeof line, "ciclo %d: 90 s sem o 3o buffer: estado=%u rc_alloc=%d rc_map=%d count=%u", ciclo, g[0], (int)g[6], (int)g[7], g[8]); logf2(line);
+        snprintf(m, sizeof m, "LPZ: still no 60 FPS after 90 s (state %u). Please send http://<PS5 IP>:7979/log", g[0]); if (access("/data/lpz/boot3_avisou", F_OK)) notify(m); }
       uint32_t st = third_buffer_state(pid);
       if (st == 2) { ok = 1; break; }
       if (st == 3) { hdr = 1; break; }
