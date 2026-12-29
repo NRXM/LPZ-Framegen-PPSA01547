@@ -1,0 +1,95 @@
+# Builds both ELFs on every push to main (download: the run's "Artifacts").
+# To publish a release: Actions > Build > Run workflow, and enter a tag. Without a tag it only builds.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths: ['source/**', '.github/workflows/build.yml']
+  pull_request:
+    paths: ['source/**', '.github/workflows/build.yml']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v2.0-ppsa01547.1 (empty = build only)'
+        type: string
+        default: ''
+      prerelease:
+        description: 'Mark as pre-release (not tested on a console yet)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  SDK_URL: https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip
+  SDK_SHA256: 2993a69e52fea04a32bf1753318fc60b3f918ab635bdf946870e7d1849557bb2
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install compiler and SDK
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq clang-18 lld-18 llvm-18
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sdk.zip" "$SDK_URL"
+          echo "$SDK_SHA256  $RUNNER_TEMP/sdk.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/sdk.zip" -d "$RUNNER_TEMP/sdk"
+          echo "PS5_PAYLOAD_SDK=$RUNNER_TEMP/sdk/ps5-payload-sdk" >> "$GITHUB_ENV"
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Build
+        run: |
+          mkdir -p dist
+          source/build_linux.sh 1003 dist/lpz_framegen.elf
+          source/build_linux.sh 1002 dist/lpz_framegen_1002.elf
+          (cd dist && sha256sum -- *.elf | tee SHA256SUMS)
+      - name: Generated files match the committed ones
+        run: git diff --exit-code -- source
+      - name: Test boot3 against a simulated game memory
+        working-directory: source/tools/test
+        run: |
+          for g in 1003 1002; do
+            clang-18 -w -Imock -DLPZ_GAME=$g -DFOUR_BUF -DLPZ_LATENCY_TEST -o "$RUNNER_TEMP/t$g" boot3_host.c boot3_host_stubs.c -lm
+            "$RUNNER_TEMP/t$g" > "$RUNNER_TEMP/t$g.log" || { cat "$RUNNER_TEMP/t$g.log"; exit 1; }
+            tail -1 "$RUNNER_TEMP/t$g.log"
+          done
+      - name: Test the re-addressed routines in an emulator
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q unicorn==2.1.4
+          "$RUNNER_TEMP/venv/bin/python" source/tools/test/emu_blobs.py 40
+          "$RUNNER_TEMP/venv/bin/python" source/tools/test/emu_cave.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lpz-framegen
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: lpz-framegen
+          path: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          PRE: ${{ inputs.prerelease }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          { cat .github/release-notes.md; printf '\n### SHA-256\n\n```\n'; cat dist/SHA256SUMS; printf '```\n'; } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" dist/lpz_framegen.elf dist/lpz_framegen_1002.elf \
+            --target "$GITHUB_SHA" --title "LPZ Framegen for PPSA01547 ($TAG)" \
+            --notes-file "$RUNNER_TEMP/notes.md" --prerelease="$PRE"

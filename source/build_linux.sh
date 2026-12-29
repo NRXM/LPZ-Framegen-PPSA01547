@@ -11,6 +11,10 @@ export PS5_PAYLOAD_SDK=$S LLVM_CONFIG=${LLVM_CONFIG:-$(command -v llvm-config-18
 VER=${LPZ_VERSION:-2.0.0-$G}
 CF=(-fno-stack-protector -fno-plt -femulated-tls -Wall -O2 "-DLPZ_GAME=$G" "-DLPZ_VERSION=\"$VER\"")
 LIBS=(-lkernel_web -lSceLibcInternal -lSceNet -lSceNotification)
+# build time shown by LPZ = commit time, so the same commit always gives the same file (only when source/ has no uncommitted changes)
+if [ -z "${SOURCE_DATE_EPOCH:-}" ] && [ -z "$(git -C "$HERE" status --porcelain -- . 2>&1)" ]; then
+  export SOURCE_DATE_EPOCH=$(git -C "$HERE" log -1 --format=%ct)
+fi
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 # address tables -> generated files (both versions; the result is committed, this keeps it in step with shared/game_build.h)
 export PYTHONDONTWRITEBYTECODE=1
