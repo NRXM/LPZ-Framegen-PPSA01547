@@ -199,7 +199,7 @@ Fixes for what you reported on v1.2. Just replace the elf: LPZ cleans up old set
 
 ## Installation
 
-LPZ Framegen is a single file: `lpz_framegen.elf` (download it from the [latest release](https://github.com/Lilpez/LPZ-Framegen/releases/latest)).
+LPZ Framegen is a single file: `lpz_framegen.elf` (download it from [this fork's releases](https://github.com/NRXM/LPZ-Framegen-PPSA01547/releases); for game 01.002.001 take `lpz_framegen_1002.elf`).
 
 1. **Add it to PS5 Payload Manager** as a local payload and enable it for autoload. Put it **after** kstuff and elfldr in the autoload order.
 2. **Restart the console** (or load it once by hand), **then start the game.** Always start the game *after* LPZ Framegen is loaded.
