@@ -44,4 +44,4 @@ struct taa_area {
   struct taa_lut lut[TAA_NLUT];
   struct taa_rec rec[TAA_NREC];
 };
-_Static_assert(MH_TAA_DATA + sizeof(struct taa_area) <= 0x100000ULL, "area do taa grande demais");
+_Static_assert(MH_TAA_DATA + sizeof(struct taa_area) <= 0x100000ULL, "taa area too big");

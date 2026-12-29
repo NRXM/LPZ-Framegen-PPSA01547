@@ -5,7 +5,13 @@
 #include "../shared/game_build.h"
 /* State area, free bss memory of the game: address per game version in shared/game_build.h (page choice for 01.002.001 by Kuri - LPZ;
  * blob/sub/sub0/taa carry it as a constant: tools/port_blobs.py). */
+#if defined(LPZ_INJECTOR) && defined(GB_OWN_VA)
+/* 01.003.001: normally the page that boot3's routine mapped into the game (GB_OWN_VA); the old place only when that page is missing */
+static uint64_t g_state_va = GB_STATE_VA;
+#define MH_STATE_ADDR g_state_va
+#else
 #define MH_STATE_ADDR GB_STATE_VA
+#endif
 /* the blob has no fixed address: it lives at the end of the game's .eh_frame (shared/ehcave.h); main.c defines MH_BLOB_ADDR */
 #define MH_BLOB_MAX   0x1900ULL   /* = EH_BLOB_MAX */
 #define MH_MAGIC      0x38304C4F4E454D4DULL /* "MMENOL08" */
@@ -109,4 +115,4 @@ struct mh_state {
 #define MH_DBL_SLOT 0x10000ULL
 #define MH_OFF_DBL 0x100000ULL           /* double lists (2 x 64 KiB) */
 #define MH_OFF_DBL_TABLES 0x120000ULL    /* tables of the passes that write to the 4th buffer */
-_Static_assert(sizeof(struct mh_state) <= 0xF00, "estado grande demais");
+_Static_assert(sizeof(struct mh_state) <= 0xF00, "state too big");

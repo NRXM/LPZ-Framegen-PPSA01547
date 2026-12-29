@@ -583,10 +583,10 @@ static uint32_t g_taps;   /* buttons seen by the pad hook since the last read (q
 static void menu_tick(pid_t pid, uint32_t b, uint64_t now_ms, FILE *log) {
   uint32_t cm = COMBOS[g_set.c_menu].mask, cf = COMBOS[g_set.c_fg].mask;
   uint32_t cm2 = (cm & BT_L1) ? (BT_L3 | BT_R3 | BT_RIGHT) : 0;   /* second menu shortcut, without L1+R1 */
-  static int seen; if (!seen && b && log) { seen = 1; fprintf(log, "controle: botoes chegando (%#x)\n", b); }   /* diagnostic: menu that does not open */
+  static int seen; if (!seen && b && log) { seen = 1; fprintf(log, "controller: buttons arriving (%#x)\n", b); }   /* diagnostic: menu that does not open */
   uint32_t pressed = (b | g_taps) & ~g_prev_b;
   { static uint32_t lb; uint32_t sb = b & (BT_L1 | BT_R1 | BT_L3 | BT_R3 | BT_RIGHT | BT_LEFT | BT_UP | BT_DOWN);
-    if (log && (sb & (BT_L1 | BT_R1 | BT_L3 | BT_R3)) && sb != lb) fprintf(log, "controle: atalho? botoes %#x (menu precisa %#x)\n", b, cm); lb = sb; }
+    if (log && (sb & (BT_L1 | BT_R1 | BT_L3 | BT_R3)) && sb != lb) fprintf(log, "controller: shortcut? buttons %#x (menu needs %#x)\n", b, cm); lb = sb; }
   int changed = 0, live = 0;
   /* combos: hold for 400 ms */
   if ((b & cm) == cm || (cm2 && (b & cm2) == cm2)) { if (!g_hold_menu_ms) g_hold_menu_ms = now_ms; }
@@ -599,12 +599,12 @@ static void menu_tick(pid_t pid, uint32_t b, uint64_t now_ms, FILE *log) {
     if (!g_menu_open) settings_save();
     else if (!g_short_menu) g_big_req = 1;   /* (RC17) the shortcut opens the full menu; the short one only with "Short menu" On */
     changed = live = 1;
-    if (log) fprintf(log, "menu %s\n", g_menu_open ? "aberto" : "fechado");
+    if (log) fprintf(log, "menu %s\n", g_menu_open ? "open" : "closed");
   } else if (!g_combo_fired && g_hold_fg_ms && now_ms - g_hold_fg_ms >= 400) {
     g_combo_fired = 1; g_set.fg = !g_set.fg; settings_save();
     changed = live = 1;
     notify(g_set.fg ? "LPZ: 60 FPS ON" : "LPZ: 60 FPS OFF (30 FPS)");
-    if (log) fprintf(log, "atalho: frame gen %d\n", g_set.fg);
+    if (log) fprintf(log, "shortcut: frame gen %d\n", g_set.fg);
   } else if (g_menu_open && g_big) {   /* big menu: L1/R1 switch tabs (so this comes before the shortcut-button test) */
     uint32_t nav = pressed, RP = BT_UP | BT_DOWN | BT_LEFT | BT_RIGHT;   /* the 4 directions repeat while held */
     if (b & RP) {
@@ -614,7 +614,7 @@ static void menu_tick(pid_t pid, uint32_t b, uint64_t now_ms, FILE *log) {
     int r = big_tick(b, pressed, nav);
     if (r & 1) { g_bdirty = 1; if (!g_big_press_ms) g_big_press_ms = now_ms; }   /* time from the button to the list on the GPU */
     if (!g_big && !g_short_menu) g_menu_open = 0;   /* (RC17) no short menu behind it: closing the full menu closes everything */
-    if (!g_big && log) fprintf(log, "menu grande fechado\n");
+    if (!g_big && log) fprintf(log, "big menu closed\n");
     g_prev_b = b; if ((r & 2) || !g_big) apply_live(pid); if (r) ui_push(pid); if (!g_big) settings_save();   /* (RC18) closing must also clear the game's menu_open (pad stayed blocked) */   /* save only on close: an fsync on every step stalls the pad */
     return;
   } else if (g_menu_open && !(b & (BT_L1 | BT_R1 | BT_L3 | BT_R3))) {   /* no navigation while shortcut buttons are held */
@@ -642,7 +642,7 @@ static void menu_tick(pid_t pid, uint32_t b, uint64_t now_ms, FILE *log) {
         else { g_menu_open = 0; settings_save(); changed = live = 1; }
       }
       tab_sync();
-      if (!g_menu_open && log) fprintf(log, "menu fechado (salvo)\n");
+      if (!g_menu_open && log) fprintf(log, "menu closed (saved)\n");
       g_prev_b = b; if (live) apply_live(pid); if (changed) ui_push(pid);
       return;
     }
@@ -656,7 +656,7 @@ static void menu_tick(pid_t pid, uint32_t b, uint64_t now_ms, FILE *log) {
       if (g_page) { g_page = 0; g_sel = IT_ADV; changed = 1; }
       else { g_menu_open = 0; settings_save(); changed = live = 1; }
     }
-    if (!g_menu_open && log) fprintf(log, "menu fechado (salvo)\n");
+    if (!g_menu_open && log) fprintf(log, "menu closed (saved)\n");
   }
   g_prev_b = b;
   if (live) apply_live(pid);

@@ -59,15 +59,15 @@ static int eh_main_obj(pid_t pid, struct eh_obj *o) {
 /* VA del inicio de la cueva (16 alineado), o 0 si no se puede garantizar. No escribe nada. */
 static uint64_t eh_cave_base(pid_t pid, FILE *log) {
   struct eh_obj o; memset(&o, 0, sizeof o);
-  if (eh_main_obj(pid, &o)) { if (log) fprintf(log, "eh-cave: modulo principal no encontrado\n"); return 0; }
+  if (eh_main_obj(pid, &o)) { if (log) fprintf(log, "eh-cave: main module not found\n"); return 0; }
   uint64_t ehe = o.eh_frame + o.eh_frame_size;
   if (!o.eh_frame || o.eh_frame_size < EH_MIN_SIZE || o.eh_frame < o.mapbase || ehe > o.mapbase + o.mapsize) {
-    if (log) fprintf(log, "eh-cave: .eh_frame no valido (%#lx +%#lx, mapa %#lx +%#lx)\n", o.eh_frame, o.eh_frame_size, o.mapbase, o.mapsize);
+    if (log) fprintf(log, "eh-cave: .eh_frame not valid (%#lx +%#lx, map %#lx +%#lx)\n", o.eh_frame, o.eh_frame_size, o.mapbase, o.mapsize);
     return 0;
   }
   uint64_t base = (ehe - EH_TAIL_KEEP - EH_SPAN) & ~0xFULL;
   if (base < o.eh_frame) return 0;
-  if (log) fprintf(log, "eh-cave: .eh_frame %#lx +%#lx -> cueva %#llx..%#llx\n", o.eh_frame, o.eh_frame_size,
+  if (log) fprintf(log, "eh-cave: .eh_frame %#lx +%#lx -> cave %#llx..%#llx\n", o.eh_frame, o.eh_frame_size,
                    (unsigned long long)base, (unsigned long long)(base + EH_SPAN));
   return base;
 }
@@ -92,23 +92,23 @@ static uint64_t eh_cave_base(pid_t pid, FILE *log) {
 static int eh_pages_exec(pid_t pid, intptr_t pg, size_t n, FILE *log) {   /* pages NOT proven executable */
   int bad = 0;
   for (size_t o = 0; o < n; o += 0x4000) { int a = kernel_get_vmem_protection(pid, pg + (intptr_t)o, 0x4000), b = kernel_get_vmem_protection(pid, pg + (intptr_t)o, 0x4000);
-    int ok = a >= 0 && a == b && (a & 7) == 7; bad += !ok; if (log) fprintf(log, " %#lx=%#x%s", (unsigned long)(pg + (intptr_t)o), a, a == b ? "" : "(mudou)"); }
+    int ok = a >= 0 && a == b && (a & 7) == 7; bad += !ok; if (log) fprintf(log, " %#lx=%#x%s", (unsigned long)(pg + (intptr_t)o), a, a == b ? "" : "(changed)"); }
   return bad;
 }
 /* 0 = every page is executable; -1 = not; -2 = the game is exiting (not an error: wait for the next one) */
 static int eh_rwx(pid_t pid, uint64_t va, size_t len, const char *who, int tries, FILE *log) {
   intptr_t pg = (intptr_t)(va & ~0x3fffULL); size_t n = (size_t)(((va + len + 0x3fff) & ~0x3fffULL) - (uint64_t)pg);
   for (int t = 1; ; t++) {
-    if (EH_GONE(pid)) { if (log) fprintf(log, "%s: o jogo esta fechando (tentativa %d): nada escrito\n", who, t); return -2; }
+    if (EH_GONE(pid)) { if (log) fprintf(log, "%s: the game is closing (try %d): nothing written\n", who, t); return -2; }
     errno = 0; int rc = kernel_mprotect(pid, pg, n, 7), e = errno;
-    if (log) fprintf(log, "%s: tentativa %d de %d mprotect(RWX) rc=%d errno=%d paginas:", who, t, tries, rc, rc ? e : 0);
+    if (log) fprintf(log, "%s: try %d of %d mprotect(RWX) rc=%d errno=%d pages:", who, t, tries, rc, rc ? e : 0);
     int bad = eh_pages_exec(pid, pg, n, log);
-    if (log) fprintf(log, " -> %s\n", bad ? "nao confirmado" : rc ? "todas executaveis (aceito pela pagina)" : "ok");
+    if (log) fprintf(log, " -> %s\n", bad ? "not confirmed" : rc ? "all executable (accepted by page)" : "ok");
     if (!bad) return 0;
     if (t >= tries) break;
     EH_USLEEP(50000);
   }
-  if (EH_GONE(pid)) { if (log) fprintf(log, "%s: o jogo esta fechando: nada escrito\n", who); return -2; }
+  if (EH_GONE(pid)) { if (log) fprintf(log, "%s: the game is closing: nothing written\n", who); return -2; }
   return -1;
 }
 /* RWX (7) sobre las paginas de 16 KB que cubren la cueva, igual que PS Patch System; confirma que quedo ejecutable. */
@@ -124,20 +124,26 @@ static int eh_write(pid_t pid, uint64_t addr, const void *buf, size_t len) {
 }
 
 /* (v1.4.0 LPZ) area do blob no enchimento do segmento RO: 0 = livre (zerada ou ja nossa) e executavel */
+#if GB_PAD_IS_TEXT   /* code pages: already executable, their protection stays as it is (the caller writes with write_code) */
+static int pad_prepare(pid_t pid, uint64_t va, const uint8_t *code, size_t len, FILE *log) {
+  static uint8_t cur[EH_BLOB_MAX]; int busy = 0;
+  if (len > sizeof cur || va < PAD_VA || va + len > PAD_END) return -1;
+  if (kernel_proc_copyout(pid, (intptr_t)va, cur, len)) { if (log) fprintf(log, "code area: read failed at %#llx\n", (unsigned long long)va); return -2; }
+  if (memcmp(cur, code, len)) for (size_t i = 0; i < len; i++) busy |= cur[i];
+  if (busy) { if (log) fprintf(log, "code area: %#llx..%#llx is in use by another mod\n", (unsigned long long)va, (unsigned long long)(va + len)); return -3; }
+  for (intptr_t p = (intptr_t)(va & ~0x3fffULL); p < (intptr_t)(va + len); p += 0x4000) { int a = kernel_get_vmem_protection(pid, p, 0x4000);
+    if (log) fprintf(log, "code area: page %#lx protection %#x\n", (unsigned long)p, a);
+    if (a < 0 || !(a & 4)) return EH_GONE(pid) ? -5 : -4; }
+  return 0;
+}
+#else
 static int pad_prepare(pid_t pid, const uint8_t *blob, size_t len, FILE *log) {
   static uint8_t cur[EH_BLOB_MAX]; int busy = 0;
   if (len > sizeof cur || PAD_VA + len > PAD_END) return -1;
-  if (kernel_proc_copyout(pid, (intptr_t)PAD_VA, cur, len)) { if (log) fprintf(log, "pad: leitura falhou\n"); return -2; }
+  if (kernel_proc_copyout(pid, (intptr_t)PAD_VA, cur, len)) { if (log) fprintf(log, "pad: read failed\n"); return -2; }
   if (memcmp(cur, blob, len)) for (size_t i = 0; i < len; i++) busy |= cur[i];
-  if (busy) { if (log) fprintf(log, "pad: area %#llx em uso por outro patch\n",(unsigned long long)PAD_VA); return -3; }
-#if GB_PAD_IS_TEXT   /* code pages: already executable, their protection stays as it is (the caller writes with write_code) */
-  { intptr_t p0 = (intptr_t)(PAD_VA & ~0x3fffULL), p1 = (intptr_t)((PAD_VA + len - 1) & ~0x3fffULL);
-    for (intptr_t p = p0; p <= p1; p += 0x4000) { int a = kernel_get_vmem_protection(pid, p, 0x4000);
-      if (log) fprintf(log, "pad: code page %#lx protection %#x\n", (unsigned long)p, a);
-      if (a < 0 || !(a & 4)) return EH_GONE(pid) ? -5 : -4; } }
-  return 0;
-#else
+  if (busy) { if (log) fprintf(log, "pad: area %#llx is in use by another mod\n",(unsigned long long)PAD_VA); return -3; }
   int r = eh_rwx(pid, PAD_VA, len, "pad", EH_TRIES, log);   /* (RC25) */
   return r == -2 ? -5 : r ? -4 : 0;
-#endif
 }
+#endif

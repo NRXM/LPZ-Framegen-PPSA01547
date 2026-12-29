@@ -59,18 +59,18 @@ static const struct fix_site RTSH_FIX[] = {
   {GV(0x2eaba7du, 0x2f2e07du), 6, {0x8a,0x8b,0x3c,0x01,0x00,0x00}, {0xb1,0x00,0x90,0x90,0x90,0x90}},
 };
 static void gfx_extra_apply(pid_t pid) {
-  if (vi_on("No Dark Edges")) fprintf(g_log, "no_dark_edges: o VI-Patch cuida: LPZ nao aplica\n");
-  else if (read_cfg("no_dark_edges", 0)) apply_fix_group(pid, DARK_EDGES_FIX, 5, "no_dark_edges (bordas escuras da tela)");
+  if (vi_on("No Dark Edges")) fprintf(g_log, "no_dark_edges: VI-Patch takes care of it: LPZ does not apply it\n");
+  else if (read_cfg("no_dark_edges", 0)) apply_fix_group(pid, DARK_EDGES_FIX, 5, "no_dark_edges (dark screen edges)");
   /* (RC21f) menu rows, like gfx_bvh and lod_scale: new defaults On / On / 70%. A config from before (no cfg_rc21f: the menu has not
    * moved it yet) keeps the old ones for a missing key. */
   int cfgf = 0; { FILE *cf = fopen("/data/lpz/config.txt", "r"); if (cf) { cfgf = 1; fclose(cf); } }
   const int nv = !cfgf || read_cfg("cfg_rc21f", 0);
-  if (read_cfg("gfx_refl", nv)) apply_fix_group(pid, REFL_FIX, 1, "gfx_refl (reflexos 128)");
-  if (read_cfg("gfx_bvh", 1)) apply_fix_group(pid, BVH_FIX, 1, "gfx_bvh (BVH do RT nivel 0)");
-  if (read_cfg("gfx_softshadow", 0)) apply_fix_group(pid, SOFTSH_FIX, 1, "gfx_softshadow (filtro de sombra suave)");
-  if (read_cfg("gfx_rtsh", nv)) apply_fix_group(pid, RTSH_FIX, 2, "gfx_rtsh (sombras RT dinamicas e de luz LOD desligadas)");
+  if (read_cfg("gfx_refl", nv)) apply_fix_group(pid, REFL_FIX, 1, "gfx_refl (reflections 128)");
+  if (read_cfg("gfx_bvh", 1)) apply_fix_group(pid, BVH_FIX, 1, "gfx_bvh (RT BVH level 0)");
+  if (read_cfg("gfx_softshadow", 0)) apply_fix_group(pid, SOFTSH_FIX, 1, "gfx_softshadow (soft shadow filter)");
+  if (read_cfg("gfx_rtsh", nv)) apply_fix_group(pid, RTSH_FIX, 2, "gfx_rtsh (dynamic RT shadows and LOD light shadows off)");
   { int ls = read_cfg("lod_scale", nv ? 70 : 100);
     if (ls > 0 && ls < 100) { if (ls < 70) ls = 70; float fv = (float)ls / 100.0f; memcpy(g_lod_fix.patch + 1, &fv, 4);
-      char nm[64]; snprintf(nm, sizeof nm, "lod_scale (distancia de desenho %d%%)", ls); apply_fix_group(pid, &g_lod_fix, 1, nm); } }
+      char nm[64]; snprintf(nm, sizeof nm, "lod_scale (draw distance %d%%)", ls); apply_fix_group(pid, &g_lod_fix, 1, nm); } }
 }
 #endif

@@ -60,6 +60,13 @@ static inline int gb_app_ok(const void *info, unsigned long len) {
 #define GB_PASSO         0xab01fe0u        /* [V] minimum time step */
 #define GB_PAUSE_UI      0xe68bc48u        /* [D] diagnostic only */
 /* boot3 */
+/* In-game code, next to other mods: the end of the last code page is free in the game, but Leonida Enhanced Edition uses parts of it
+ * (its COMPATIBILITY.md). The routine is cut between two functions and lies in two gaps that Leonida leaves free. */
+#define GB_BLOB_CUT      0xae0u            /* = BLOB_PAD_OFF */
+#define GB_BLOB_A_RVA    0x8ecabc0u        /* 0..CUT; free: 0x8ecabba..0x8ecb700 */
+#define GB_BLOB_B_RVA    0x8ec9380u        /* CUT..end; free: 0x8ec9380..0x8eca220 */
+#define GB_OWN_VA        0xEC80000ULL      /* one page mapped into the game by the 3rd-buffer routine: struct mh_state. Above Leonida's block */
+#define GB_RATE_SITE     0x3fc24f1u        /* [Leonida] frame rate setup, see shared/leonida.h */
 #define GB_HEAP_IMM      0x3c977c0u        /* [V] */
 #define GB_HEAP_CREATED  0xe2ee5a0u        /* [V] */
 #define GB_POOL_RVAS     {0x806e3bu, 0xc41dd8u, 0xc42009u, 0x63b8558u, 0x66c1db2u, 0x83f7794u, 0x83f7b84u, 0x84b84b4u, 0x8a6d8ccu, 0x8a6df48u}   /* [V] */
@@ -115,6 +122,7 @@ static inline int gb_app_ok(const void *info, unsigned long len) {
 #define GB_TAA_APPLY     0x62eae60u
 #define GB_PASSO         0xabab4a0u
 #define GB_PAUSE_UI      0xe76f518u
+#define GB_RATE_SITE     0x40d2be1u
 #define GB_HEAP_IMM      0x3e0fb70u
 #define GB_HEAP_CREATED  0xe3d1f20u
 #define GB_POOL_RVAS     {0xc7a3e1u, 0xc7a627u, 0x148f3b7u, 0x64a230eu, 0x67a2cf2u, 0x8480de4u, 0x84811d7u, 0x85443a4u, 0x8b032ecu, 0x8b03968u}

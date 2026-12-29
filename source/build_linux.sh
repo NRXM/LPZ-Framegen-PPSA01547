@@ -8,7 +8,7 @@ set -euo pipefail
 G=${1:-1003}; HERE=$(cd "$(dirname "$0")" && pwd); OUT=$(realpath -m "${2:-$HERE/../install/payload/lpz_framegen.elf}")
 S=${PS5_PAYLOAD_SDK:?set PS5_PAYLOAD_SDK to your ps5-payload-sdk folder}
 export PS5_PAYLOAD_SDK=$S LLVM_CONFIG=${LLVM_CONFIG:-$(command -v llvm-config-18 || command -v llvm-config)}
-VER=${LPZ_VERSION:-2.0.0-$G.5}
+VER=${LPZ_VERSION:-2.0.0-$G.6}
 CF=(-fno-stack-protector -fno-plt -femulated-tls -Wall -O2 "-DLPZ_GAME=$G" "-DLPZ_VERSION=\"$VER\"")
 LIBS=(-lkernel_web -lSceLibcInternal -lSceNet -lSceNotification)
 # build time shown by LPZ = commit time, so the same commit always gives the same file (only when source/ has no uncommitted changes)
